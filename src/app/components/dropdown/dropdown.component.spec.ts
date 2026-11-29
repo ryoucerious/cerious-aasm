@@ -104,9 +104,14 @@ describe('DropdownComponent', () => {
     expect(dropdown.open).toBeFalse();
   });
 
+  // Failed in CI on Linux: the Jasmine reporter above the test page grows with every spec run, and
+  // it had pushed the field to the bottom of the small headless window, so the list rightly opened
+  // above it. Pinned to the top, the field has room below wherever the reporter leaves the page.
   it('floats the list against the viewport, under the field', () => {
+    (fixture.nativeElement as HTMLElement).style.cssText = 'position: fixed; left: 0; top: 4px;';
     button().click();
     fixture.detectChanges();
+    settle();
 
     const menu = fixture.nativeElement.querySelector('.dropdown-menu') as HTMLElement;
     const field = button().getBoundingClientRect();
