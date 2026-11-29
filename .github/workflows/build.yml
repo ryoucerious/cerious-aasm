@@ -67,7 +67,13 @@ jobs:
     needs: test
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest. When ubuntu-latest became 26.04 (rpm 6.0.1), the RPM step
+    # failed with "rpmbuild failed (exit code 1)", run by the fpm 1.9.3 that electron-builder
+    # bundles; 24.04 ships rpm 4.18.
+    # The native modules (node-pty, bcrypt) are also rebuilt against this image's glibc, so a
+    # newer image would ship packages that do not load on older distributions. 24.04 is what
+    # every release up to 1.3.4 was built on.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
