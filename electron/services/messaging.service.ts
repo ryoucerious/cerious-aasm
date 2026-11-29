@@ -61,6 +61,19 @@ export class MessagingService extends EventEmitter {
   /** Sees every broadcast after it is sent. The mesh relays its servers' live events through it. */
   broadcastTap: ((channel: string, data: unknown) => void) | null = null;
 
+  private readonly broadcastListeners = new Set<(channel: string, data: unknown) => void>();
+
+  /**
+   * Hears every broadcast after it is sent, a server on another machine's relayed events included.
+   * Returns the function that stops it.
+   */
+  onBroadcast(listener: (channel: string, data: unknown) => void): () => void {
+    this.broadcastListeners.add(listener);
+    return () => {
+      this.broadcastListeners.delete(listener);
+    };
+  }
+
   /** The web server child that relays web clients, or null while it is not running. */
   setApiProcess(child: ChildProcess | null): void {
     this.apiProcess = child;
@@ -278,6 +291,13 @@ export class MessagingService extends EventEmitter {
       this.broadcastTap?.(channel, data);
     } catch (error) {
       console.error('[messaging] The broadcast relay failed:', error);
+    }
+    for (const listener of this.broadcastListeners) {
+      try {
+        listener(channel, data);
+      } catch (error) {
+        console.error('[messaging] A broadcast listener failed:', error);
+      }
     }
   }
 

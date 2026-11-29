@@ -35,7 +35,7 @@ export const SERVER_TABS: ServerTabDef[] = [
   { id: 'ini-Engine', label: 'Engine.ini',         icon: 'code',          group: 'ini' },
   { id: 'mods',       label: 'Mods',               icon: 'extension',     group: 'features' },
   { id: 'arkapi',     label: 'ArkApi',             icon: 'api',           group: 'features' },
-  { id: 'whitelist',  label: 'Whitelist',          icon: 'people',        group: 'features' },
+  { id: 'whitelist',  label: 'Player Access',      icon: 'people',        group: 'features' },
   { id: 'automation', label: 'Automation',         icon: 'schedule',      group: 'features' },
   { id: 'broadcasts', label: 'Broadcasts',         icon: 'campaign',      group: 'features' },
   { id: 'discord',    label: 'Discord',            icon: 'chat',          group: 'features' },

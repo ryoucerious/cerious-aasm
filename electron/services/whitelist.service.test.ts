@@ -8,7 +8,7 @@ jest.unmock('path');
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { getInstanceWhitelistPath } from '../utils/ark/ark-server/ark-server-paths.utils';
+import { getInstanceAdminListPath, getInstanceWhitelistPath } from '../utils/ark/ark-server/ark-server-paths.utils';
 import { GlobalConfig, loadGlobalConfig } from '../utils/global-config.utils';
 import { WhitelistService } from './whitelist.service';
 
@@ -17,6 +17,7 @@ jest.mock('../utils/global-config.utils', () => ({ loadGlobalConfig: jest.fn() }
 jest.mock('../utils/ark/ark-server/ark-server-paths.utils', () => ({
   getArkServerDir: jest.fn(),
   getInstanceWhitelistPath: jest.fn(),
+  getInstanceAdminListPath: jest.fn(),
 }));
 
 const LIST = 'PlayersExclusiveJoinList.txt';
@@ -33,6 +34,7 @@ describe('WhitelistService', () => {
   let tmpDir: string;
   let instanceDir: string;
   let runtimeList: string;
+  let adminList: string;
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whitelist test-'));
@@ -42,6 +44,8 @@ describe('WhitelistService', () => {
     fs.mkdirSync(instanceDir, { recursive: true });
     jest.mocked(loadGlobalConfig).mockReturnValue({ serverDataDir: tmpDir } as GlobalConfig);
     jest.mocked(getInstanceWhitelistPath).mockReturnValue(runtimeList);
+    adminList = path.join(instanceDir, 'ShooterGame', 'Saved', 'AllowedCheaterAccountIDs.txt');
+    jest.mocked(getInstanceAdminListPath).mockReturnValue(adminList);
     service = new WhitelistService();
   });
 
@@ -106,6 +110,13 @@ describe('WhitelistService', () => {
 
       const lines = instanceList().split('\n').filter((l: string) => l && !l.startsWith('#'));
       expect(lines).toEqual(['player1', 'player2']);
+    });
+
+    // A hand-edited config.json could hold an id that splits into two lines of the file.
+    it('writes only plain IDs, once each', () => {
+      service.writeWhitelistFile('instance1', [' A1 ', 'b 2', 'c\nd', '', 'A1']);
+
+      expect(fs.readFileSync(runtimeList, 'utf8')).toBe('A1\n');
     });
 
     it('does not create a folder for a server that does not exist', () => {
@@ -211,6 +222,47 @@ describe('WhitelistService', () => {
 
       expect(result.success).toBe(false);
       expect(fs.existsSync(runtimeList)).toBe(false);
+    });
+  });
+
+  // ASA gives the players in AllowedCheaterAccountIDs.txt admin rights without the password.
+  describe('writeAdminList', () => {
+    it('writes the admins as bare ids to the file ARK reads', () => {
+      const result = service.writeAdminList('instance1', ['0002aa', ' 0002bb ', 'x y', '0002aa']);
+
+      expect(result.success).toBe(true);
+      expect(getInstanceAdminListPath).toHaveBeenCalledWith('instance1');
+      expect(fs.readFileSync(adminList, 'utf8')).toBe('0002aa\n0002bb\n');
+    });
+
+    it('empties the file when there are no admins, so a removed admin loses access', () => {
+      fs.mkdirSync(path.dirname(adminList), { recursive: true });
+      fs.writeFileSync(adminList, 'old\n', 'utf8');
+
+      service.writeAdminList('instance1', []);
+
+      expect(fs.readFileSync(adminList, 'utf8')).toBe('');
+    });
+
+    it('reports a file it cannot write', () => {
+      fs.mkdirSync(adminList, { recursive: true });
+
+      expect(service.writeAdminList('instance1', ['0002aa']).success).toBe(false);
+    });
+  });
+
+  describe('readPlayerAccessFiles', () => {
+    it('reads the ids in both files ARK reads, skipping comments and blank lines', () => {
+      fs.mkdirSync(path.dirname(adminList), { recursive: true });
+      fs.writeFileSync(adminList, '# admins\r\n0002aa\r\n\r\n0002bb\r\n', 'utf8');
+      fs.mkdirSync(path.dirname(runtimeList), { recursive: true });
+      fs.writeFileSync(runtimeList, '0002cc\n', 'utf8');
+
+      expect(service.readPlayerAccessFiles('instance1')).toEqual({ adminIds: ['0002aa', '0002bb'], priorityIds: ['0002cc'] });
+    });
+
+    it('reads a missing file as no ids', () => {
+      expect(service.readPlayerAccessFiles('instance1')).toEqual({ adminIds: [], priorityIds: [] });
     });
   });
 });

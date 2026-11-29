@@ -30,10 +30,11 @@ export interface ServerInstance {
   /** Per mod id: its INI settings, plus the display name under `_name`. */
   modSettings?: Record<string, ModSettings>;
 
-  // Whitelist/Exclusive Join configuration
-  useExclusiveList?: boolean; // Enable exclusive join mode (the -exclusivejoin launch flag)
-  exclusiveJoinPlayerIds?: string[]; // Array of EOS/Player IDs allowed to join
-  exclusiveJoinPlayers?: Array<{playerId: string, playerName?: string, dateAdded?: string}>; // Player objects with names
+  // Player Access: priority players (PlayersJoinNoCheckList.txt) and admins (AllowedCheaterAccountIDs.txt)
+  useExclusiveList?: boolean; // Exclusive Join (the -exclusivejoin launch flag): only priority players can join
+  exclusiveJoinPlayerIds?: string[]; // Priority player IDs, kept beside exclusiveJoinPlayers for older configs
+  exclusiveJoinPlayers?: Array<{playerId: string, playerName?: string, dateAdded?: string}>; // Priority players: can join a full server
+  adminPlayers?: Array<{playerId: string, playerName?: string, dateAdded?: string}>; // Admins; absent until a list is stored
   whitelistKickMessage?: string; // Custom message when non-whitelisted players are kicked
 
   // Advanced ARK server config fields

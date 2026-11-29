@@ -2,7 +2,7 @@ import { messagingService } from '../services/messaging.service';
 import { whitelistService, WhitelistResult } from '../services/whitelist.service';
 import { validateInstanceId } from '../utils/validation.utils';
 import type { MessageSender } from '../types/messaging.types';
-import { asPayload, errorMessage } from './handler.utils';
+import { asPayload, errorMessage, onRequest } from './handler.utils';
 import { registerForwardable, routeToHost } from '../services/host-routing';
 
 interface WhitelistRequest {
@@ -73,3 +73,11 @@ onWhitelistRequest('clear-whitelist', {
   fallbackError: 'Failed to clear whitelist',
   run: instanceId => whitelistService.clearInstanceWhitelist(instanceId)
 });
+
+// What the two files ARK reads hold, for the Player Access page to take in lists made by hand.
+// Read on the machine hosting the server, where the files are.
+onRequest('load-player-access-files', payload => {
+  const { instanceId } = payload;
+  if (!validateInstanceId(instanceId)) return { success: false, error: 'Invalid instance ID' };
+  return { success: true, ...whitelistService.readPlayerAccessFiles(instanceId) };
+}, { host: { idKey: 'instanceId', read: true }, fallbackError: 'Failed to read the player access files' });

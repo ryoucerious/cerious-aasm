@@ -43,7 +43,9 @@ jest.mock('./services/server-instance/server-process.service', () => ({
 jest.mock('./services/server-instance/server-management.service', () => ({
   serverManagementService: { getAllInstances: jest.fn(async () => ({ instances: [] })) },
 }));
-jest.mock('./services/messaging.service', () => ({ messagingService: { addWebContents: jest.fn(), on: jest.fn() } }));
+jest.mock('./services/messaging.service', () => ({
+  messagingService: { addWebContents: jest.fn(), on: jest.fn(), sendToAll: jest.fn(), onBroadcast: jest.fn(() => () => undefined) }
+}));
 jest.mock('./services/web-server.service', () => ({ webServerService: { cleanup: jest.fn() } }));
 jest.mock('./services/application.service', () => ({
   readAuthArgs: jest.requireActual('./services/application.service').readAuthArgs,
@@ -63,7 +65,7 @@ jest.mock('./services/auto-update.service', () => ({
     simulateUpdateLifecycleForDev: jest.fn(),
   },
 }));
-jest.mock('./services/player-history.service', () => ({ playerHistoryService: { start: jest.fn(), stop: jest.fn() } }));
+jest.mock('./services/player-history.service', () => ({ playerHistoryService: { start: jest.fn(), stop: jest.fn(), sampleSoon: jest.fn() } }));
 jest.mock('./services/auth/user-database.service', () => ({
   userDatabaseService: {
     initialize: jest.fn(),
@@ -101,6 +103,7 @@ jest.mock('./services/mesh/mesh-service', () => ({
     noteMembership: jest.fn(),
     resumeIfJoined: jest.fn(async () => undefined),
     restoreRememberedDesktop: jest.fn(async () => undefined),
+    remotePlayerCounts: jest.fn(() => ({})),
     stop: jest.fn(async () => undefined)
   },
 }));
@@ -180,6 +183,8 @@ function loadMain({ lockGranted = true } = {}) {
     applicationService: jest.mocked(jest.requireMock<typeof import('./services/application.service')>('./services/application.service').applicationService),
     userDatabaseService: jest.mocked(jest.requireMock<typeof import('./services/auth/user-database.service')>('./services/auth/user-database.service').userDatabaseService),
     playerHistoryService: jest.mocked(jest.requireMock<typeof import('./services/player-history.service')>('./services/player-history.service').playerHistoryService),
+    messagingService: jest.mocked(jest.requireMock<typeof import('./services/messaging.service')>('./services/messaging.service').messagingService),
+    serverManagementService: jest.mocked(jest.requireMock<typeof import('./services/server-instance/server-management.service')>('./services/server-instance/server-management.service').serverManagementService),
     serverProcessService: jest.mocked(jest.requireMock<typeof import('./services/server-instance/server-process.service')>('./services/server-instance/server-process.service').serverProcessService),
     cleanupOrphanedArkProcesses: jest.mocked(jest.requireMock<typeof import('./utils/ark/ark-server/ark-server-cleanup.utils')>('./utils/ark/ark-server/ark-server-cleanup.utils').cleanupOrphanedArkProcesses),
     automationService: jest.mocked(jest.requireMock<typeof import('./services/automation/automation.service')>('./services/automation/automation.service').automationService),
@@ -241,6 +246,45 @@ describe('main', () => {
 
       expect(main.meshService.noteMembership.mock.invocationCallOrder[0])
         .toBeLessThan(main.applicationService.initializeApplication.mock.invocationCallOrder[0]);
+    });
+
+    // The player chart trailed the live count, and in a mesh left out the other machines' servers.
+    describe('player history', () => {
+      it('samples soon after a player count or a server state changes', async () => {
+        const main = loadMain();
+        await emitReady(main);
+
+        const [listener] = main.messagingService.onBroadcast.mock.calls[0];
+        listener('server-instance-log', { instanceId: 'a', log: 'x' });
+        expect(main.playerHistoryService.sampleSoon).not.toHaveBeenCalled();
+        listener('server-instance-players', { instanceId: 'a', players: 2 });
+        listener('server-instance-state', { instanceId: 'a', state: 'stopped' });
+
+        expect(main.playerHistoryService.sampleSoon).toHaveBeenCalledTimes(2);
+      });
+
+      it('tells the dashboards when such a sample is recorded', async () => {
+        const main = loadMain();
+        await emitReady(main);
+
+        const [, onChange] = main.playerHistoryService.start.mock.calls[0];
+        onChange?.();
+
+        expect(main.messagingService.sendToAll).toHaveBeenCalledWith('player-history-updated', {});
+      });
+
+      it('counts the servers hosted here and those another machine hosts', async () => {
+        const main = loadMain();
+        main.serverManagementService.getAllInstances.mockResolvedValue({
+          instances: [{ id: 'here', state: 'running', players: 3 }, { id: 'off', state: 'stopped', players: 0 }, { id: 'copy', state: 'stopped', players: 0 }]
+        } as never);
+        main.meshService.remotePlayerCounts.mockReturnValue({ far: 5, copy: 2 });
+        await emitReady(main);
+
+        const [getCounts] = main.playerHistoryService.start.mock.calls[0];
+
+        await expect(getCounts()).resolves.toEqual({ here: 3, off: 0, copy: 2, far: 5 });
+      });
     });
 
     it('takes the single-instance lock before looking for orphaned ARK processes', () => {

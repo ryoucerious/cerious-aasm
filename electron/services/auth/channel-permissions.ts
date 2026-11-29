@@ -107,6 +107,7 @@ export const CHANNEL_PERMISSIONS: Record<string, ChannelRule> = {
   'add-to-whitelist': byInstanceId(PERMISSIONS.PLAYERS_MANAGE),
   'remove-from-whitelist': byInstanceId(PERMISSIONS.PLAYERS_MANAGE),
   'clear-whitelist': byInstanceId(PERMISSIONS.PLAYERS_MANAGE),
+  'load-player-access-files': byInstanceId(PERMISSIONS.PLAYERS_VIEW),
 
   // Backups
   'get-backup-list': byInstanceId(PERMISSIONS.BACKUPS_VIEW),

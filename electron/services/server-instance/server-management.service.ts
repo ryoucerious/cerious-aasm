@@ -134,9 +134,12 @@ export class ServerManagementService {
         console.warn(`[server-management] Failed to sync the broadcast schedule for ${saved.id}:`, error);
       }
 
-      if (instance.useExclusiveList) {
-        this.writeWhitelist(saved.id, instance);
+      // Under Exclusive Join a server with no list still gets an empty one, so nobody else joins.
+      const priorityIds = storedPlayerIds(instance.exclusiveJoinPlayers, instance.exclusiveJoinPlayerIds);
+      if (priorityIds || instance.useExclusiveList) {
+        this.writeWhitelist(saved.id, priorityIds ?? []);
       }
+      this.writeAdmins(saved.id, instance);
 
       return { success: true, instance: saved };
     } catch (error) {
@@ -145,20 +148,28 @@ export class ServerManagementService {
     }
   }
 
-  private writeWhitelist(instanceId: string, instance: Partial<InstanceConfig>): void {
+  private writeWhitelist(instanceId: string, playerIds: string[]): void {
     try {
-      // Older configs list bare ids in exclusiveJoinPlayerIds.
-      const playerIds = Array.isArray(instance.exclusiveJoinPlayers)
-        ? instance.exclusiveJoinPlayers.map((player: ExclusiveJoinPlayer) => player.playerId)
-        : Array.isArray(instance.exclusiveJoinPlayerIds) ? instance.exclusiveJoinPlayerIds : [];
-      const ids = playerIds.filter(id => typeof id === 'string' && id.trim());
-
-      const result = whitelistService.writeWhitelistFile(instanceId, ids);
+      const result = whitelistService.writeWhitelistFile(instanceId, playerIds);
       if (!result.success) {
         console.warn(`[server-management] Failed to write the whitelist for ${instanceId}: ${result.error}`);
       }
     } catch (error) {
       console.error(`[server-management] Failed to write the whitelist for ${instanceId}:`, error);
+    }
+  }
+
+  /** A server whose config holds no admin list keeps its file as it is: it may have been made by hand. */
+  private writeAdmins(instanceId: string, instance: Partial<InstanceConfig>): void {
+    const adminIds = storedPlayerIds(instance.adminPlayers);
+    if (!adminIds) return;
+    try {
+      const result = whitelistService.writeAdminList(instanceId, adminIds);
+      if (!result.success) {
+        console.warn(`[server-management] Failed to write the admin list for ${instanceId}: ${result.error}`);
+      }
+    } catch (error) {
+      console.error(`[server-management] Failed to write the admin list for ${instanceId}:`, error);
     }
   }
 
@@ -268,7 +279,12 @@ export class ServerManagementService {
       console.error(`[server-management] Failed to write the ARK config files for ${instanceId}:`, error);
     }
 
-    if (instance.useExclusiveList) {
+    // ARK reads both lists only at startup. A priority list in the config is written whether or not
+    // Exclusive Join is on; without one, Exclusive Join still copies the panel's file.
+    const priorityIds = storedPlayerIds(instance.exclusiveJoinPlayers, instance.exclusiveJoinPlayerIds);
+    if (priorityIds) {
+      this.writeWhitelist(instanceId, priorityIds);
+    } else if (instance.useExclusiveList) {
       try {
         const result = whitelistService.copyWhitelistToMainDir(instanceId);
         if (!result.success) {
@@ -278,6 +294,7 @@ export class ServerManagementService {
         console.error(`[server-management] Failed to copy the whitelist for ${instanceId}:`, error);
       }
     }
+    this.writeAdmins(instanceId, instance);
   }
 
   // Saved into the config.json on disk: the instance being started may be the enriched object
@@ -364,6 +381,17 @@ async function isCurrentCopy(destFile: string, source: fs.Stats): Promise<boolea
   if (!(await fsExtra.pathExists(destFile))) return false;
   const dest = await fsExtra.stat(destFile);
   return dest.size === source.size && dest.mtimeMs >= source.mtimeMs;
+}
+
+/**
+ * The ids of a player list kept in config.json, or null when the config holds none. Older configs
+ * keep the priority list as bare ids, in `legacyIds`.
+ */
+function storedPlayerIds(players: ExclusiveJoinPlayer[] | undefined, legacyIds?: string[]): string[] | null {
+  const ids = Array.isArray(players)
+    ? players.map(player => player?.playerId)
+    : Array.isArray(legacyIds) ? legacyIds : null;
+  return ids ? ids.filter((id): id is string => typeof id === 'string' && id.trim().length > 0) : null;
 }
 
 export const serverManagementService = new ServerManagementService();

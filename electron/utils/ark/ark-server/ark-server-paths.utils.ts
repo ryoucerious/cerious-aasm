@@ -93,6 +93,11 @@ export function getInstanceWhitelistPath(instanceId: string): string {
   return path.join(getInstanceRuntimeRoot(instanceId), 'ShooterGame', 'Binaries', 'Win64', 'PlayersJoinNoCheckList.txt');
 }
 
+/** The admins the dedicated server reads: EOS IDs given admin rights without the admin password. */
+export function getInstanceAdminListPath(instanceId: string): string {
+  return path.join(getInstanceRuntimeRoot(instanceId), 'ShooterGame', 'Saved', 'AllowedCheaterAccountIDs.txt');
+}
+
 /**
  * The ?AltSaveDirectoryName= value. ARK appends it to <runtimeRoot>/ShooterGame/Saved/: an isolated
  * instance is already rooted in its own folder, while a shared-install instance needs

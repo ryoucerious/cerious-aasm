@@ -82,4 +82,73 @@ describe('PlayerHistoryService', () => {
     expect(() => service.record({ a: 1 })).not.toThrow();
     expect(service.getSamples()).toEqual([]);
   });
+
+  // The chart trailed the live count by up to a few minutes: counts were only taken once a minute.
+  describe('when a count may have changed', () => {
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+
+    it('takes a sample within seconds and says so', async () => {
+      const getCounts = jest.fn<() => Promise<Record<string, number>>>()
+        .mockResolvedValueOnce({ x: 1 })
+        .mockResolvedValue({ x: 4 });
+      const onChange = jest.fn();
+      service.start(getCounts as any, onChange);
+      await settle();
+
+      service.sampleSoon();
+      await jest.advanceTimersByTimeAsync(PlayerHistoryService.CHANGE_DELAY_MS);
+      await settle();
+
+      expect(mockDb.recordPlayerCounts).toHaveBeenLastCalledWith({ x: 4 }, expect.any(Number), PlayerHistoryService.RETENTION_MS);
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes one sample for a burst of changes', async () => {
+      let players = 1;
+      const getCounts = jest.fn(async () => ({ x: players }));
+      service.start(getCounts as any);
+      await settle();
+
+      players = 2;
+      service.sampleSoon();
+      service.sampleSoon();
+      service.sampleSoon();
+      await jest.advanceTimersByTimeAsync(PlayerHistoryService.CHANGE_DELAY_MS);
+      await settle();
+
+      expect(getCounts).toHaveBeenCalledTimes(2);
+    });
+
+    it('records nothing, and says nothing, when no count changed', async () => {
+      const getCounts = jest.fn(async () => ({ x: 3 }));
+      const onChange = jest.fn();
+      service.start(getCounts as any, onChange);
+      await settle();
+      expect(mockDb.recordPlayerCounts).toHaveBeenCalledTimes(1);
+
+      service.sampleSoon();
+      await jest.advanceTimersByTimeAsync(PlayerHistoryService.CHANGE_DELAY_MS);
+      await settle();
+
+      expect(mockDb.recordPlayerCounts).toHaveBeenCalledTimes(1);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('does nothing before it starts or after it stops', async () => {
+      service.sampleSoon();
+      await jest.advanceTimersByTimeAsync(PlayerHistoryService.CHANGE_DELAY_MS);
+
+      const getCounts = jest.fn(async () => ({ x: 1 }));
+      service.start(getCounts as any);
+      await settle();
+      service.sampleSoon();
+      service.stop();
+      await jest.advanceTimersByTimeAsync(PlayerHistoryService.CHANGE_DELAY_MS);
+      await settle();
+
+      expect(getCounts).toHaveBeenCalledTimes(1);
+    });
+  });
 });

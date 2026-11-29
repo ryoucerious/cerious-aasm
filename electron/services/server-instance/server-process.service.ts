@@ -159,12 +159,16 @@ export class ServerProcessService {
 
     // stdout is never read: the log file is tailed instead. A pipe nobody drains blocks the child
     // once 64 KB are waiting, which freezes ARK (xvfb-run, Proton and Wine are very chatty under
-    // Linux). stderr goes to a file: it is the only diagnostic when ARK aborts before it creates
-    // ShooterGame.log.
+    // Linux). stderr goes to stderr.log: it is the only diagnostic when ARK aborts before it creates
+    // ShooterGame.log. Linux hands the child the file itself. Windows copies a pipe into it: Node
+    // creates the child with CREATE_NO_WINDOW only when none of its stdio is an inherited
+    // descriptor, and without that a console program such as AsaApiLoader.exe is given a console
+    // window of its own, which windowsHide does not stop.
+    const pipeStderr = getPlatform() === 'windows';
     const stderrFd = openStderrLog(instanceDir, instanceId);
     const spawnOptions: SpawnOptions = {
       cwd: launch.cwd,
-      stdio: ['ignore', 'ignore', stderrFd ?? 'ignore'],
+      stdio: ['ignore', 'ignore', pipeStderr ? 'pipe' : stderrFd ?? 'ignore'],
       env: {
         ...process.env,
         ...command.env,
@@ -185,15 +189,15 @@ export class ServerProcessService {
     let child: ChildProcess;
     try {
       child = spawn(command.command, command.args, spawnOptions);
-    } finally {
+    } catch (error) {
+      closeStderrLog(stderrFd);
+      throw error;
+    }
+    if (pipeStderr) {
+      copyStderrToLog(child, stderrFd, instanceId);
+    } else {
       // The child has its own copy by now. Without this every start leaks a descriptor.
-      if (stderrFd !== null) {
-        try {
-          fs.closeSync(stderrFd);
-        } catch {
-          // Already closed
-        }
-      }
+      closeStderrLog(stderrFd);
     }
 
     detectAndRegisterLogFile(instanceId, logSnapshot);
@@ -437,6 +441,50 @@ function openStderrLog(instanceDir: string, instanceId: string): number | null {
     console.warn(`[server-process] Could not create stderr.log for ${instanceId}:`, error);
     return null;
   }
+}
+
+function closeStderrLog(fd: number | null): void {
+  if (fd === null) return;
+  try {
+    fs.closeSync(fd);
+  } catch {
+    // Already closed
+  }
+}
+
+/**
+ * Copies the server's stderr pipe into stderr.log as it arrives, so the file is up to date when a
+ * crash reads its tail. The pipe is drained even without the file: a full one blocks the server.
+ */
+function copyStderrToLog(child: ChildProcess, fd: number | null, instanceId: string): void {
+  const stderr = child.stderr;
+  if (!stderr) {
+    closeStderrLog(fd);
+    return;
+  }
+  if (fd === null) {
+    // Unheard, a pipe error would be thrown in the main process.
+    stderr.on('error', () => undefined);
+    stderr.resume();
+    return;
+  }
+  let open = true;
+  const close = () => {
+    if (!open) return;
+    open = false;
+    closeStderrLog(fd);
+  };
+  stderr.on('data', (chunk: Buffer) => {
+    if (!open) return;
+    try {
+      fs.writeSync(fd, chunk);
+    } catch (error) {
+      console.warn(`[server-process] Could not write stderr.log for ${instanceId}:`, error);
+      close();
+    }
+  });
+  stderr.on('close', close);
+  stderr.on('error', close);
 }
 
 async function killProcessTree(child: ChildProcess): Promise<void> {

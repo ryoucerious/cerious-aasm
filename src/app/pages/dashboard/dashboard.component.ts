@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef, ChangeDetectionStrateg
 import { NgIf, NgFor, NgClass, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { EMPTY, Observable, Subscription, catchError, exhaustMap, interval, startWith, tap } from 'rxjs';
+import { EMPTY, Observable, Subscription, catchError, exhaustMap, interval, merge, startWith, tap } from 'rxjs';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 
 import { ServerInstance } from '../../core/models/server-instance.model';
@@ -271,7 +271,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
     // exhaustMap: a slow backend is not sent a new request while it still owes the last one.
     this.subs.push(interval(HOST_RESOURCES_POLL_MS).pipe(startWith(0), exhaustMap(() => this.fetchHostResources())).subscribe());
-    this.subs.push(interval(PLAYER_HISTORY_POLL_MS).pipe(startWith(0), exhaustMap(() => this.fetchPlayerHistory())).subscribe());
+    // Also fetched as soon as the backend records a changed player count, so the chart keeps up
+    // with the live count rather than trailing it by a minute.
+    this.subs.push(merge(
+      interval(PLAYER_HISTORY_POLL_MS).pipe(startWith(0)),
+      this.messaging.receiveMessage('player-history-updated')
+    ).pipe(exhaustMap(() => this.fetchPlayerHistory())).subscribe());
     this.subs.push(interval(CLOCK_TICK_MS).subscribe(() => {
       this.now = Date.now();
       this.cdr.markForCheck();

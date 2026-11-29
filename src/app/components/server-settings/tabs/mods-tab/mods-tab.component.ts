@@ -6,6 +6,7 @@ import { MessagingService } from '../../../../core/services/messaging/messaging.
 import { NotificationService } from '../../../../core/services/notification.service';
 import { IpcService } from '../../../../core/services/ipc.service';
 import { ModEntry } from '../../../../core/models/server-instance.model';
+import { MOD_ID_HINT, normalizeModId } from '../../../../core/utils/mod-id.utils';
 import { environment } from '../../../../../environments/environment';
 
 /** One search result, as the backend's curseforge-search-mods handler shapes it. */
@@ -92,11 +93,12 @@ export class ModsTabComponent {
   ) {}
 
   onAddMod(): void {
-    const id = this.newModId?.trim();
+    const typed = this.newModId?.trim();
     const name = this.newModName?.trim();
-    if (!id || !name) return;
-    if (!/^\d+$/.test(id)) {
-      this.notification.error('Mod ID must be a numeric CurseForge ID (e.g. 731604991). Copy it from the CurseForge website.');
+    if (!typed || !name) return;
+    const id = normalizeModId(typed);
+    if (!id) {
+      this.notification.error(MOD_ID_HINT);
       return;
     }
     this.addMod.emit({ id, name });

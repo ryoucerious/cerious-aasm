@@ -10,7 +10,8 @@ jest.mock('../services/whitelist.service', () => ({
     loadWhitelistFromInstance: jest.fn(),
     addToInstanceWhitelist: jest.fn(),
     removeFromInstanceWhitelist: jest.fn(),
-    clearInstanceWhitelist: jest.fn()
+    clearInstanceWhitelist: jest.fn(),
+    readPlayerAccessFiles: jest.fn()
   }
 }));
 
@@ -92,6 +93,35 @@ describe('whitelist-handler', () => {
     });
   });
 
+  // The Player Access page takes in lists made by hand before the panel kept them.
+  describe('load-player-access-files', () => {
+    const channel = 'load-player-access-files';
+
+    it('replies with the ids in both files ARK reads', async () => {
+      mockWhitelist.readPlayerAccessFiles.mockReturnValue({ adminIds: ['0002aa'], priorityIds: ['0002bb'] });
+
+      await handlers[channel]({ instanceId: 'a1', requestId: 'r1' }, sender);
+
+      expect(mockWhitelist.readPlayerAccessFiles).toHaveBeenCalledWith('a1');
+      expect(replies(channel)).toEqual([{ success: true, adminIds: ['0002aa'], priorityIds: ['0002bb'], requestId: 'r1' }]);
+    });
+
+    it('refuses an invalid instance ID', async () => {
+      await handlers[channel]({ instanceId: '../x', requestId: 'r2' }, sender);
+
+      expect(mockWhitelist.readPlayerAccessFiles).not.toHaveBeenCalled();
+      expect(replies(channel)).toEqual([{ success: false, error: 'Invalid instance ID', requestId: 'r2' }]);
+    });
+
+    it('replies the reason a file could not be read', async () => {
+      mockWhitelist.readPlayerAccessFiles.mockImplementation(() => { throw new Error('EACCES'); });
+
+      await handlers[channel]({ instanceId: 'a1', requestId: 'r3' }, sender);
+
+      expect(replies(channel)).toEqual([{ success: false, error: 'EACCES', requestId: 'r3' }]);
+    });
+  });
+
   // A server on another machine: its whitelist file is there.
   describe('a server hosted on another machine', () => {
     const router = jest.fn(async () => ({ success: true, playerIds: ['p1'] }));
@@ -106,6 +136,18 @@ describe('whitelist-handler', () => {
 
       expect(router).toHaveBeenCalledWith(channel, 'far', { instanceId: 'far', ...(extra as object) }, read, sender);
       expect(mockMessaging.sendToOriginator).toHaveBeenCalledWith(channel, { success: true, playerIds: ['p1'] }, sender);
+    });
+
+    it('reads its player access files on the machine hosting it', async () => {
+      router.mockResolvedValueOnce({ success: true, adminIds: ['0002aa'], priorityIds: [] } as never);
+
+      await handlers['load-player-access-files']({ instanceId: 'far', requestId: 'r1' }, sender);
+
+      expect(router).toHaveBeenCalledWith('load-player-access-files', 'far', { instanceId: 'far' }, true, sender);
+      expect(mockWhitelist.readPlayerAccessFiles).not.toHaveBeenCalled();
+      expect(mockMessaging.sendToOriginator).toHaveBeenCalledWith(
+        'load-player-access-files', { success: true, adminIds: ['0002aa'], priorityIds: [], requestId: 'r1' }, sender
+      );
     });
   });
 });

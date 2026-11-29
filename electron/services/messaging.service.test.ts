@@ -203,6 +203,29 @@ describe('MessagingService', () => {
       service.broadcastTap = null;
     });
 
+    it('tells broadcast listeners of each broadcast until they stop listening', () => {
+      const listener = jest.fn();
+      const stop = service.onBroadcast(listener);
+
+      service.sendToAll('server-instance-players', { instanceId: 's1', players: 3 });
+      stop();
+      service.sendToAll('server-instance-players', { instanceId: 's1', players: 4 });
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith('server-instance-players', { instanceId: 's1', players: 3 });
+    });
+
+    it('still delivers a broadcast when a listener throws', () => {
+      const renderer = { send: jest.fn(), on: jest.fn() };
+      service.addWebContents(renderer as never);
+      const stop = service.onBroadcast(() => { throw new Error('listener broke'); });
+
+      service.sendToAll('chan', { foo: 1 });
+
+      expect(renderer.send).toHaveBeenCalledWith('chan', { foo: 1 });
+      stop();
+    });
+
     it('sendToAllOthers skips the sender', () => {
       const own = { send: jest.fn(), on: jest.fn() };
       const other = { send: jest.fn(), on: jest.fn() };

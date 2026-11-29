@@ -56,6 +56,7 @@ const {
   getInstanceConfigDir,
   getInstanceLogsDir,
   getInstanceWhitelistPath,
+  getInstanceAdminListPath,
   getInstanceAltSaveDirName,
   getInstanceProcessMarker,
   getInstallProcessMarker,
@@ -103,6 +104,7 @@ describe('ark-server-paths.utils', () => {
       expect(getInstanceConfigDir('inst1')).toBe(`${INSTANCE}/ShooterGame/Saved/Config/WindowsServer`);
       expect(getInstanceLogsDir('inst1')).toBe(`${INSTANCE}/ShooterGame/Saved/Logs`);
       expect(getInstanceWhitelistPath('inst1')).toBe(`${INSTANCE}/ShooterGame/Binaries/Win64/PlayersJoinNoCheckList.txt`);
+      expect(getInstanceAdminListPath('inst1')).toBe(`${INSTANCE}/ShooterGame/Saved/AllowedCheaterAccountIDs.txt`);
     });
 
     it('points config, logs and whitelist at the shared install otherwise', () => {
@@ -110,6 +112,7 @@ describe('ark-server-paths.utils', () => {
       expect(getInstanceConfigDir('inst1')).toBe(`${ARK}/ShooterGame/Saved/Config/WindowsServer`);
       expect(getInstanceLogsDir('inst1')).toBe(`${ARK}/ShooterGame/Saved/Logs`);
       expect(getInstanceWhitelistPath('inst1')).toBe(`${ARK}/ShooterGame/Binaries/Win64/PlayersJoinNoCheckList.txt`);
+      expect(getInstanceAdminListPath('inst1')).toBe(`${ARK}/ShooterGame/Saved/AllowedCheaterAccountIDs.txt`);
     });
 
     // Both forms must land on <instance>/SavedArks once ARK appends them to

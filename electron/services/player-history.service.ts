@@ -16,35 +16,72 @@ export interface PlayerHistorySample {
 export class PlayerHistoryService {
   static readonly SAMPLE_INTERVAL_MS = 60 * 1000;
   static readonly RETENTION_MS = 24 * 60 * 60 * 1000;
+  /** How long after a possible change the sample is taken, so a burst of events makes one sample. */
+  static readonly CHANGE_DELAY_MS = 2000;
 
   private timer: NodeJS.Timeout | null = null;
+  private changeTimer: NodeJS.Timeout | null = null;
+  private getCounts: (() => Promise<Record<string, number>>) | null = null;
+  private onChange: (() => void) | null = null;
+  private lastCounts: Record<string, number> | null = null;
 
   /**
    * Begin sampling once a minute. `getCounts` is injected so this service does not have to
    * know how instances are enumerated; it should return the current player count per
-   * instance id.
+   * instance id. `onChange` hears of each sample {@link sampleSoon} records.
    */
-  start(getCounts: () => Promise<Record<string, number>>): void {
+  start(getCounts: () => Promise<Record<string, number>>, onChange?: () => void): void {
     this.stop();
+    this.getCounts = getCounts;
+    this.onChange = onChange ?? null;
 
-    const tick = async () => {
-      try {
-        const counts = await getCounts();
-        this.record(counts);
-      } catch (error) {
-        console.debug('[player-history] Sampling failed:', error);
-      }
-    };
-
-    this.timer = setInterval(tick, PlayerHistoryService.SAMPLE_INTERVAL_MS);
+    this.timer = setInterval(() => void this.sample(), PlayerHistoryService.SAMPLE_INTERVAL_MS);
     // Take one sample immediately so a freshly started app has a point on the chart.
-    void tick();
+    void this.sample();
   }
 
   stop(): void {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.changeTimer) {
+      clearTimeout(this.changeTimer);
+      this.changeTimer = null;
+    }
+    this.getCounts = null;
+    this.onChange = null;
+  }
+
+  /**
+   * A player count may have changed: sample shortly rather than at the next minute, so the chart
+   * keeps up with the live count. A sample that matches the last one is not written: every sample
+   * holds every server, and each chart fetch carries a day of them.
+   */
+  sampleSoon(): void {
+    if (!this.getCounts || this.changeTimer) return;
+    this.changeTimer = setTimeout(() => {
+      this.changeTimer = null;
+      void this.sample(true).then(recorded => {
+        if (recorded) this.onChange?.();
+      });
+    }, PlayerHistoryService.CHANGE_DELAY_MS);
+  }
+
+  /** True when a sample was written. `onlyIfChanged` skips one equal to the last. */
+  private async sample(onlyIfChanged = false): Promise<boolean> {
+    const getCounts = this.getCounts;
+    if (!getCounts) return false;
+    try {
+      const counts = await getCounts();
+      if (getCounts !== this.getCounts) return false;
+      if (onlyIfChanged && this.lastCounts && sameCounts(counts, this.lastCounts)) return false;
+      this.record(counts);
+      this.lastCounts = { ...counts };
+      return true;
+    } catch (error) {
+      console.debug('[player-history] Sampling failed:', error);
+      return false;
     }
   }
 
@@ -66,6 +103,11 @@ export class PlayerHistoryService {
       return [];
     }
   }
+}
+
+function sameCounts(a: Record<string, number>, b: Record<string, number>): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
 }
 
 export const playerHistoryService = new PlayerHistoryService();

@@ -453,6 +453,14 @@ describe('ServerComponent', () => {
       expect(mockServerConfig.saveServerSettings).toHaveBeenCalled();
     });
 
+    it('adds the dev build of a mod', () => {
+      component.onAddMod({ id: '2-dev', name: 'Two (dev)' });
+      expect(component.activeServerInstance?.mods).toEqual(['1', '2-dev']);
+      expect(component.activeServerInstance?.enabledMods).toEqual(['1', '2-dev']);
+      expect(component.activeServerInstance?.modSettings?.['2-dev']).toEqual({ _name: 'Two (dev)' });
+      expect(mockNotification.error).not.toHaveBeenCalled();
+    });
+
     it('removes a mod, with its name and settings', () => {
       component.onRemoveMod(component.modList[0]);
       expect(component.activeServerInstance?.mods).toEqual([]);

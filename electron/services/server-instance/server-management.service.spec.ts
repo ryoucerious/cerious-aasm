@@ -37,7 +37,11 @@ jest.mock('../../utils/server-ports.utils', () => ({
 }));
 jest.mock('../scheduler.service', () => ({ schedulerService: { initSchedule: jest.fn(async () => undefined), stopScheduler: jest.fn() } }));
 jest.mock('../whitelist.service', () => ({
-  whitelistService: { writeWhitelistFile: jest.fn(() => ({ success: true })), copyWhitelistToMainDir: jest.fn(() => ({ success: true })) }
+  whitelistService: {
+    writeWhitelistFile: jest.fn(() => ({ success: true })),
+    copyWhitelistToMainDir: jest.fn(() => ({ success: true })),
+    writeAdminList: jest.fn(() => ({ success: true }))
+  }
 }));
 jest.mock('./server-process.service', () => ({
   serverProcessService: {
@@ -235,6 +239,35 @@ describe('ServerManagementService', () => {
 
       expect(whitelistService.writeWhitelistFile).toHaveBeenCalledWith('a1', ['p1', 'p2']);
     });
+
+    // Player Access: the admins and priority players are kept whether or not Exclusive Join is on.
+    describe('player access lists', () => {
+      it('writes the admin list', async () => {
+        await serverManagementService.saveInstance({ id: 'a1', adminPlayers: [{ playerId: 'p1' }, { playerId: 'p2' }] });
+
+        expect(whitelistService.writeAdminList).toHaveBeenCalledWith('a1', ['p1', 'p2']);
+      });
+
+      it('writes the priority list with Exclusive Join off', async () => {
+        await serverManagementService.saveInstance({ id: 'a1', useExclusiveList: false, exclusiveJoinPlayers: [{ playerId: 'p1' }] });
+
+        expect(whitelistService.writeWhitelistFile).toHaveBeenCalledWith('a1', ['p1']);
+      });
+
+      it('keeps writing an empty list under Exclusive Join, so nobody else can join', async () => {
+        await serverManagementService.saveInstance({ id: 'a1', useExclusiveList: true });
+
+        expect(whitelistService.writeWhitelistFile).toHaveBeenCalledWith('a1', []);
+      });
+
+      // A list made by hand stays in its file until the Player Access page takes it in.
+      it('leaves alone the files of lists the config does not hold', async () => {
+        await serverManagementService.saveInstance({ id: 'a1' });
+
+        expect(whitelistService.writeAdminList).not.toHaveBeenCalled();
+        expect(whitelistService.writeWhitelistFile).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('deleteInstance', () => {
@@ -399,6 +432,24 @@ describe('ServerManagementService', () => {
 
       expect(arkConfigService.writeArkConfigFiles).toHaveBeenCalledWith('/instances/a1', instance, 'a1');
       expect(whitelistService.copyWhitelistToMainDir).toHaveBeenCalledWith('a1');
+    });
+
+    it('writes the admin and priority lists the server holds before it starts', async () => {
+      const instance = { id: 'a1', rconPassword: 'pw', adminPlayers: [{ playerId: 'p1' }], exclusiveJoinPlayers: [{ playerId: 'p2' }] };
+
+      await serverManagementService.prepareInstanceConfiguration('a1', instance);
+
+      expect(whitelistService.writeAdminList).toHaveBeenCalledWith('a1', ['p1']);
+      expect(whitelistService.writeWhitelistFile).toHaveBeenCalledWith('a1', ['p2']);
+      expect(whitelistService.copyWhitelistToMainDir).not.toHaveBeenCalled();
+    });
+
+    it('leaves both files alone for a server with neither list before it starts', async () => {
+      await serverManagementService.prepareInstanceConfiguration('a1', { id: 'a1', rconPassword: 'pw' });
+
+      expect(whitelistService.writeAdminList).not.toHaveBeenCalled();
+      expect(whitelistService.writeWhitelistFile).not.toHaveBeenCalled();
+      expect(whitelistService.copyWhitelistToMainDir).not.toHaveBeenCalled();
     });
 
     it('brings the transfer data the server had under its own cluster ID into the cluster it chose', async () => {

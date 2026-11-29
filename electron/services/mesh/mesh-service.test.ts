@@ -2876,6 +2876,41 @@ describe('MeshService', () => {
       expect(far.players).toBeUndefined();
     });
 
+    // The dashboard's player chart counted only the servers this machine hosts.
+    describe('player counts of servers another machine hosts', () => {
+      const event = (channel: string, data: Record<string, unknown>) =>
+        subscriptions[0].onEvent({ type: 'server-event', nodeId: REMOTE, channel, data: { instanceId: 'far', ...data } });
+
+      it('are what their host last reported, leaving out the servers hosted here', () => {
+        event('server-instance-state', { state: 'running', startedAt: 1_000 });
+        event('server-instance-players', { players: 7 });
+
+        expect(service.remotePlayerCounts()).toEqual({ far: 7 });
+      });
+
+      it('are 0 for a server that is not running', () => {
+        event('server-instance-state', { state: 'running', startedAt: 1_000 });
+        event('server-instance-players', { players: 7 });
+        event('server-instance-state', { state: 'stopped' });
+
+        expect(service.remotePlayerCounts()).toEqual({ far: 0 });
+      });
+
+      it('are 0 once its machine cannot be heard from', async () => {
+        event('server-instance-state', { state: 'running', startedAt: 1_000 });
+        event('server-instance-players', { players: 7 });
+        jest.mocked(peerRequest).mockRejectedValue(new Error('connect ETIMEDOUT'));
+
+        await jest.advanceTimersByTimeAsync(30_000);
+
+        expect(service.remotePlayerCounts()).toEqual({ far: 0 });
+      });
+
+      it('are empty outside a mesh', () => {
+        expect(new MeshService().remotePlayerCounts()).toEqual({});
+      });
+    });
+
     // A machine that went quiet kept showing its servers as running, with players and uptime.
     describe('on a machine it cannot hear from', () => {
       const farListed = async () => (await service.withMeshServers([])).find(instance => instance.id === 'far') as Record<string, unknown>;

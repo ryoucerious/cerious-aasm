@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getArkServerDir, getInstanceWhitelistPath } from '../utils/ark/ark-server/ark-server-paths.utils';
+import { getArkServerDir, getInstanceAdminListPath, getInstanceWhitelistPath } from '../utils/ark/ark-server/ark-server-paths.utils';
 import { getInstanceDir } from '../utils/ark/instance.utils';
 
 export interface WhitelistResult {
@@ -25,9 +25,29 @@ function renderList(playerIds: string[]): string {
   return [...HEADER_LINES, '', ...playerIds].join('\n');
 }
 
+/**
+ * The ids fit to write, once each. Only letters and digits: an id from a hand-edited config.json
+ * with a space or line break in it would otherwise reach the file as two ids, or as a broken one.
+ */
+function fileIds(playerIds: unknown[]): string[] {
+  const ids = playerIds
+    .map(id => (typeof id === 'string' ? id.trim() : ''))
+    .filter(id => /^[0-9A-Za-z]+$/.test(id));
+  return [...new Set(ids)];
+}
+
 /** One EOS id per line and nothing else: ARK takes every line, a '#' comment included, as an id. */
 function renderRuntimeList(playerIds: string[]): string {
-  return playerIds.map(id => `${id}\n`).join('');
+  return fileIds(playerIds).map(id => `${id}\n`).join('');
+}
+
+/** The ids in a file ARK reads; none when it does not exist. */
+function readIds(file: string): string[] {
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0 && !line.startsWith('#'));
 }
 
 function describeError(error: unknown): string {
@@ -68,13 +88,36 @@ export class WhitelistService {
   writeWhitelistFile(instanceId: string, playerIds: string[]): WhitelistResult {
     try {
       const listPath = this.getListPath(instanceId);
-      const ids = playerIds.filter(id => id && id.trim().length > 0);
+      const ids = fileIds(playerIds);
       fs.writeFileSync(listPath, renderList(ids), 'utf8');
       this.writeRuntimeList(instanceId, ids);
       return { success: true, playerIds, message: `Saved ${playerIds.length} whitelisted players` };
     } catch (error) {
       return { success: false, error: `Failed to write whitelist file: ${describeError(error)}` };
     }
+  }
+
+  /**
+   * Replaces AllowedCheaterAccountIDs.txt, which ARK reads from ShooterGame/Saved of the tree it
+   * runs from. No admins writes an empty file, so a removed admin loses access at the next start.
+   */
+  writeAdminList(instanceId: string, playerIds: string[]): WhitelistResult {
+    try {
+      const adminPath = getInstanceAdminListPath(instanceId);
+      fs.mkdirSync(path.dirname(adminPath), { recursive: true });
+      fs.writeFileSync(adminPath, renderRuntimeList(playerIds), 'utf8');
+      return { success: true, playerIds, message: `Saved ${playerIds.length} admins` };
+    } catch (error) {
+      return { success: false, error: `Failed to write the admin list: ${describeError(error)}` };
+    }
+  }
+
+  /** The ids in the two files ARK reads, to take in lists made by hand before the panel kept them. */
+  readPlayerAccessFiles(instanceId: string): { adminIds: string[]; priorityIds: string[] } {
+    return {
+      adminIds: readIds(getInstanceAdminListPath(instanceId)),
+      priorityIds: readIds(this.getRuntimeListPath(instanceId))
+    };
   }
 
   loadWhitelistFromInstance(instanceId: string): WhitelistResult {

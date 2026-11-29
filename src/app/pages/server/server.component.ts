@@ -43,6 +43,7 @@ import { ServerStateComponent } from '../../components/server-state/server-state
 import { RconControlComponent } from '../../components/rcon-control/rcon-control.component';
 import { ServerSettingsComponent } from '../../components/server-settings/server-settings.component';
 import { BackupFrequency } from '../../components/server-settings/tabs/backup-tab/backup-tab.component';
+import { MOD_ID_HINT, normalizeModId } from '../../core/utils/mod-id.utils';
 
 /** Shared, so the console gets the same array while a server has no output and does not re-render. */
 const NO_LOGS: string[] = [];
@@ -371,14 +372,15 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
     const server = this.activeServerInstance;
     if (!server || !this.modsEditable()) return;
 
-    const id = modData.id?.trim();
+    const typed = modData.id?.trim();
     const name = modData.name?.trim();
-    if (!id || !name) {
+    if (!typed || !name) {
       this.notificationService.error('Please enter a valid mod ID and name');
       return;
     }
-    if (!/^\d+$/.test(id)) {
-      this.notificationService.error('Mod ID must be a numeric CurseForge ID (e.g. 731604991). Copy it from the CurseForge website.');
+    const id = normalizeModId(typed);
+    if (!id) {
+      this.notificationService.error(MOD_ID_HINT);
       return;
     }
     if (this.modList.some(mod => mod.id === id)) {

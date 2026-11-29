@@ -2,7 +2,11 @@ import { messagingService } from '../services/messaging.service';
 import { playerHistoryService } from '../services/player-history.service';
 import { identifySender } from '../services/auth/permission-gate';
 import { getAllInstances } from '../utils/ark/instance.utils';
+import { meshService } from '../services/mesh/mesh-service';
 
+jest.mock('../services/mesh/mesh-service', () => ({
+  meshService: { withMeshServers: jest.fn(async (instances: unknown[]) => instances) }
+}));
 jest.mock('../services/messaging.service', () => ({
   messagingService: { on: jest.fn(), sendToOriginator: jest.fn() }
 }));
@@ -46,6 +50,21 @@ describe('player-history-handler', () => {
     await handler({ requestId: 'r1' }, sender);
 
     expect(mockMessaging.sendToOriginator).toHaveBeenCalledWith('get-player-history', { samples: [{ t: 1, counts: { a: 2 } }], intervalMs: 60_000, requestId: 'r1' }, sender);
+  });
+
+  it('keeps a pool member\'s servers that another machine of the mesh hosts', async () => {
+    mockIdentify.mockReturnValue({
+      user: { id: 'op1', username: 'op1', displayName: 'op1', roleId: 'operator', roleName: 'Operator', ownerUserId: null, active: true, cliLocked: false, createdAt: 0, updatedAt: 0, lastLoginAt: null, permissions: [] },
+      permissions: [], isAdmin: false, isLocalDesktop: false
+    });
+    mockGetAllInstances.mockResolvedValue([{ id: 'a', operatorUserId: 'op1' }] as never);
+    jest.mocked(meshService.withMeshServers).mockImplementationOnce(async instances =>
+      [...instances, { id: 'far', operatorUserId: 'op1' }, { id: 'other', operatorUserId: null }] as never);
+    mockHistory.getSamples.mockReturnValue([{ t: 1, counts: { a: 2, far: 4, other: 9 } }]);
+
+    await handler({ requestId: 'r1' }, sender);
+
+    expect(mockMessaging.sendToOriginator).toHaveBeenCalledWith('get-player-history', { samples: [{ t: 1, counts: { a: 2, far: 4 } }], intervalMs: 60_000, requestId: 'r1' }, sender);
   });
 
   it('replies with the recorded samples and the sampling interval', async () => {

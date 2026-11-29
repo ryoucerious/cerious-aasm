@@ -1506,6 +1506,23 @@ export class MeshService {
     return [...tagged, ...remote];
   }
 
+  /**
+   * The players on each server another machine hosts, as its host last reported them: 0 while it
+   * is not running or its machine cannot be heard from. Empty outside a mesh.
+   */
+  remotePlayerCounts(): Record<string, number> {
+    if (!this.isEnabled()) return {};
+    const localId = this.identity()?.nodeId || '';
+    const counts: Record<string, number> = {};
+    for (const server of meshServers()) {
+      if (!server.nodeId || server.nodeId === localId) continue;
+      const live = this.liveStates.get(server.serverId);
+      const running = live?.nodeId === server.nodeId && live.state === 'running' && this.reachable(server.nodeId);
+      counts[server.serverId] = running ? Math.max(0, live?.players ?? 0) : 0;
+    }
+    return counts;
+  }
+
   /** A server hosted on another machine, for the page that opens it. Null when it lives here or is unknown. */
   async remoteInstance(id: string): Promise<InstanceConfig | null> {
     if (!this.repo || !id) return null;

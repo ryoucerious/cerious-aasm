@@ -81,7 +81,7 @@ describe('channel-permissions', () => {
       'get-asaapi-status': 'instanceId', 'list-ark-api-plugins': 'instanceId', 'remove-ark-api-plugin': 'instanceId',
       'download-asaapi': 'instanceId', 'uninstall-asaapi': 'instanceId', 'install-plugin-from-zip': 'instanceId', 'install-plugin-from-url': 'instanceId',
       'load-whitelist': 'instanceId', 'add-to-whitelist': 'instanceId', 'remove-from-whitelist': 'instanceId',
-      'clear-whitelist': 'instanceId',
+      'clear-whitelist': 'instanceId', 'load-player-access-files': 'instanceId',
       'configure-autostart': 'serverId', 'configure-crash-detection': 'serverId', 'configure-discord-webhook': 'serverId',
       'configure-broadcasts': 'serverId', 'configure-scheduled-restart': 'serverId', 'get-automation-status': 'serverId',
       'import-server-config': 'targetId',

@@ -42,6 +42,27 @@ describe('ModsTabComponent', () => {
     expect(component.addMod.emit).toHaveBeenCalledWith({ id: '123', name: 'TestMod' });
   });
 
+  // ARK loads the dev build of a mod as "<id>-dev"; the panel refused it as not numeric.
+  it('accepts the dev build of a mod', () => {
+    spyOn(component.addMod, 'emit');
+    component.newModId = ' 731604991-DEV ';
+    component.newModName = 'TestMod';
+    component.onAddMod();
+    expect(component.addMod.emit).toHaveBeenCalledWith({ id: '731604991-dev', name: 'TestMod' });
+  });
+
+  it('refuses an ID that is neither a CurseForge ID nor its dev build', () => {
+    spyOn(component.addMod, 'emit');
+    spyOn(notification, 'error');
+    for (const id of ['abc', '123-beta', '-dev', '12 34', '123-dev-dev']) {
+      component.newModId = id;
+      component.newModName = 'TestMod';
+      component.onAddMod();
+    }
+    expect(component.addMod.emit).not.toHaveBeenCalled();
+    expect(notification.error).toHaveBeenCalledTimes(5);
+  });
+
   it('should not emit addMod if fields are empty', () => {
     spyOn(component.addMod, 'emit');
     component.newModId = '';

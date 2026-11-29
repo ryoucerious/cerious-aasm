@@ -39,7 +39,7 @@ const CONFIG_CATEGORY_GROUPS: { label: string; categories: ConfigCategory[] }[] 
       { key: 'automation', label: 'Automation', icon: 'schedule' },
       { key: 'discord', label: 'Discord', icon: 'chat' },
       { key: 'broadcasts', label: 'Broadcasts', icon: 'campaign' },
-      { key: 'whitelist', label: 'Whitelist', icon: 'people' },
+      { key: 'whitelist', label: 'Player Access', icon: 'people' },
     ]
   }
 ];
@@ -133,7 +133,7 @@ const CATEGORY_KEYS: Record<string, string[]> = {
     'restartTime', 'restartTimes', 'restartDays', 'restartWarningMinutes',
   ],
   whitelist: [
-    'useExclusiveList', 'exclusiveJoinPlayerIds', 'exclusiveJoinPlayers', 'whitelistKickMessage',
+    'useExclusiveList', 'exclusiveJoinPlayerIds', 'exclusiveJoinPlayers', 'whitelistKickMessage', 'adminPlayers',
   ],
   discord: ['discordConfig'],
   broadcasts: ['broadcastConfig'],

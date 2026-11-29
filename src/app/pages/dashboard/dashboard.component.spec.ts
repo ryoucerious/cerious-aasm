@@ -664,6 +664,24 @@ describe('DashboardComponent', () => {
       discardPeriodicTasks();
     }));
 
+    // The chart trailed the live count: it was only fetched once a minute.
+    it('fetches the player history again as soon as the backend records a change', fakeAsync(() => {
+      const updated = new Subject<unknown>();
+      messaging.receiveMessage = (channel: string) => channel === 'player-history-updated' ? updated : of(null);
+      polled = TestBed.createComponent(DashboardComponent);
+      polled.detectChanges();
+      answer('get-player-history', { samples: [] });
+      expect(requests('get-player-history')).toBe(1);
+
+      updated.next({});
+      expect(requests('get-player-history')).toBe(2);
+      answer('get-player-history', { samples: [{ t: Date.now() - 1_000, counts: { a: 9 } }] });
+      expect(polled.componentInstance.playerPeak).toBe(9);
+
+      polled.destroy();
+      discardPeriodicTasks();
+    }));
+
     it('flags host resources as unavailable on error', fakeAsync(() => {
       polled = TestBed.createComponent(DashboardComponent);
       polled.detectChanges();

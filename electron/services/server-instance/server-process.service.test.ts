@@ -8,6 +8,7 @@ jest.mock('fs', () => ({
   mkdirSync: jest.fn(),
   writeFileSync: jest.fn(),
   openSync: jest.fn(() => 3),
+  writeSync: jest.fn(),
   closeSync: jest.fn()
 }));
 jest.mock('../../utils/ark/instance.utils', () => ({
@@ -82,6 +83,7 @@ class FakeChild extends EventEmitter {
   signalCode: NodeJS.Signals | null = null;
   killed = false;
   kill = jest.fn(() => true);
+  stderr = Object.assign(new EventEmitter(), { resume: jest.fn() });
 
   constructor(pid: number | undefined) {
     super();
@@ -194,12 +196,41 @@ describe('ServerProcessService', () => {
 
     // Windows used to capture nothing, so a server that aborted before ShooterGame.log existed
     // reached the user only as "Could not detect log file".
-    it('sends stderr to a per-instance file and releases the parent descriptor', async () => {
+    it('on Linux, sends stderr to a per-instance file and releases the parent descriptor', async () => {
+      jest.mocked(getPlatform).mockReturnValue('linux');
       await start();
+      jest.mocked(getPlatform).mockReturnValue('windows');
 
       expect(fs.openSync).toHaveBeenCalledWith('/instances/inst1/stderr.log', 'w');
       expect(mockSpawn.mock.calls[0][2].stdio).toEqual(['ignore', 'ignore', 3]);
       expect(fs.closeSync).toHaveBeenCalledWith(3);
+    });
+
+    // Handing the server a file descriptor stops Windows creating it with CREATE_NO_WINDOW, so a
+    // console program such as AsaApiLoader.exe opened a console window. A pipe does not.
+    it('on Windows, passes stderr through a pipe into the same file', async () => {
+      const child = await start();
+
+      expect(mockSpawn.mock.calls[0][2].stdio).toEqual(['ignore', 'ignore', 'pipe']);
+      expect(fs.openSync).toHaveBeenCalledWith('/instances/inst1/stderr.log', 'w');
+
+      child.stderr.emit('data', Buffer.from('Fatal error!\n'));
+      expect(fs.writeSync).toHaveBeenCalledWith(3, Buffer.from('Fatal error!\n'));
+      expect(fs.closeSync).not.toHaveBeenCalled();
+
+      child.stderr.emit('close');
+      expect(fs.closeSync).toHaveBeenCalledWith(3);
+    });
+
+    it('on Windows, still drains stderr when stderr.log cannot be created', async () => {
+      jest.mocked(fs.openSync).mockImplementationOnce(() => { throw new Error('EACCES'); });
+      const child = await start();
+
+      expect(child.stderr.resume).toHaveBeenCalled();
+      child.stderr.emit('data', Buffer.from('x'));
+      expect(fs.writeSync).not.toHaveBeenCalled();
+      // An 'error' nobody listens for would be thrown in the main process.
+      expect(() => child.stderr.emit('error', new Error('EPIPE'))).not.toThrow();
     });
 
     it('snapshots the logs before spawning and then looks for the new one', async () => {

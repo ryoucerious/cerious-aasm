@@ -520,8 +520,13 @@ async function playerCountsByInstance(): Promise<Record<string, number>> {
   for (const instance of instances) {
     counts[instance.id] = instance.state === 'running' ? (instance.players || 0) : 0;
   }
-  return counts;
+  // In a mesh the dashboard lists every machine's servers: those hosted elsewhere count what their
+  // host reports, a copy of one kept here included.
+  return { ...counts, ...meshService.remotePlayerCounts() };
 }
+
+/** Channels after which a player count may differ from the chart's last sample. */
+const PLAYER_COUNT_CHANNELS = new Set(['server-instance-players', 'server-instance-state']);
 
 app.on('ready', async () => {
   // A second launch is quitting, and 'ready' may still fire before it has.
@@ -545,8 +550,12 @@ app.on('ready', async () => {
   automationService.initializeAutomation();
   coreModMonitor.start();
 
-  // Feeds the dashboard's 24-hour player chart, once a minute.
-  playerHistoryService.start(playerCountsByInstance);
+  // Feeds the dashboard's 24-hour player chart: once a minute, and within seconds of a count
+  // changing here or on another machine of the mesh, after which the dashboards fetch it again.
+  playerHistoryService.start(playerCountsByInstance, () => messagingService.sendToAll('player-history-updated', {}));
+  messagingService.onBroadcast(channel => {
+    if (PLAYER_COUNT_CHANNELS.has(channel)) playerHistoryService.sampleSoon();
+  });
 
   try {
     await arkUpdateService.initialize();

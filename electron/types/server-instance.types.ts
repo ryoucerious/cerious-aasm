@@ -90,8 +90,11 @@ export interface InstanceConfig extends Partial<AutomationSettings> {
   enabledMods?: Array<string | number>;
   modSettings?: Record<string, Record<string, unknown>>;
   useExclusiveList?: boolean;
+  /** Priority players: they can join a full server, and under Exclusive Join only they can join. */
   exclusiveJoinPlayers?: ExclusiveJoinPlayer[];
   exclusiveJoinPlayerIds?: string[];
+  /** Admins, written to AllowedCheaterAccountIDs.txt. Absent until the Player Access page stores a list. */
+  adminPlayers?: ExclusiveJoinPlayer[];
   discordConfig?: DiscordWebhookConfig;
   broadcastConfig?: BroadcastConfig;
   [key: string]: unknown;

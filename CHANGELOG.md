@@ -2,6 +2,30 @@
 
 All notable changes to Cerious AASM (ARK: Survival Ascended Server Manager) will be documented in this file.
 
+## [1.3.5] - 2026-11-28
+
+Admins and priority players managed from the Player Access page, a player chart that keeps up and counts every machine in a mesh, dev builds of mods, and no console window when a server starts.
+
+> **Upgrading.**
+>
+> - Update every machine in a mesh to the same version.
+> - The Whitelist page is now **Player Access**, and its list is now **Priority Players**. That list is shown and written to `PlayersJoinNoCheckList.txt` whether or not Exclusive Join is on. Players listed while Exclusive Join was on can still join a full server after it is turned off, as before.
+> - IDs already added by hand to `AllowedCheaterAccountIDs.txt` or `PlayersJoinNoCheckList.txt` appear on the Player Access page the first time it opens, and are kept from then on.
+
+### New Features & Improvements
+
+- **Admins and Priority Players**: The Player Access page keeps two lists per server.
+  - **Admins** can use admin commands without the admin password. They are written to `ShooterGame/Saved/AllowedCheaterAccountIDs.txt`.
+  - **Priority Players** can join when the server is full. They are written to `PlayersJoinNoCheckList.txt`. Turn on **Only priority players can join (Exclusive Join)** to use the list as a whitelist, as before.
+  - Each list has Add Player, Bulk Add, Remove and Clear All, and accepts only EOS IDs (32 characters, 0-9 and a-f). Both files are written on every save and before every start, on whichever machine in the mesh hosts the server. Copy Settings copies both lists under Player Access.
+
+### Bug Fixes
+
+- **Player Chart Read Low in a Mesh**: The dashboard's Player Activity chart counted only the servers hosted on the machine you were connected to. It now counts every machine's servers, using the player counts their hosts report. A pool member's chart includes the servers they can see on other machines.
+- **Player Chart Lagged Behind**: Counts were taken once a minute and the chart fetched them once a minute, so it could trail the live count by a couple of minutes. A changed player count, or a server starting or stopping, is now recorded within seconds, and the dashboard redraws at once.
+- **Dev Builds of Mods Refused**: Adding a mod as `<id>-dev` (for example `731604991-dev`) to load its dev build failed with "Mod ID must be a numeric CurseForge ID". It is accepted now. Core mods that are dev builds are not checked for updates.
+- **Console Window When a Server Started**: On Windows, a console program started with a server, such as `AsaApiLoader.exe` on a server with AsaApi, could open a console window. Servers now start without one, and `stderr.log` is still written.
+
 ## [1.3.4] - 2026-11-02
 
 Uninstall AsaApi from a server, crash recovery that no longer misses a map that dies at startup, and a new mesh machine that can install ARK while the rest of the mesh keeps running.

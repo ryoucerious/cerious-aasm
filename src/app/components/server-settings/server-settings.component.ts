@@ -45,7 +45,7 @@ const INI_TABS: { id: TabType; label: string; filename: string }[] = [
 
 const PAGE_TITLES: Record<string, string> = {
   general: 'General', rates: 'Rates', structures: 'Structures', stats: 'Stat Multipliers',
-  misc: 'Miscellaneous', cluster: 'Cluster', mods: 'Mods', arkapi: 'ArkApi', whitelist: 'Whitelist',
+  misc: 'Miscellaneous', cluster: 'Cluster', mods: 'Mods', arkapi: 'ArkApi', whitelist: 'Player Access',
   automation: 'Automation', broadcasts: 'Broadcasts', discord: 'Discord', firewall: 'Firewall', backup: 'Backup'
 };
 
