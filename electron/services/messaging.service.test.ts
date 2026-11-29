@@ -355,13 +355,17 @@ describe('MessagingService', () => {
     let send: jest.Mock;
 
     beforeEach(() => {
-      wss = new EventEmitter();
+      // Like ws's server, it lists its clients.
+      wss = Object.assign(new EventEmitter(), { clients: new Set() });
       MockedWebSocketServer.mockImplementation(() => wss as never);
       send = jest.fn();
       process.send = send;
     });
 
     afterEach(() => {
+      // Stops the session sweep each attach starts. Left running on real timers it fired a minute
+      // later in whatever test this worker had moved on to, and failed that one (seen in CI).
+      wss.emit('close');
       process.send = originalSend;
       jest.useRealTimers();
     });
