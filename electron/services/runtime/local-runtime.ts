@@ -112,11 +112,18 @@ export class LocalRuntime {
    * when the merge could not be made (the INI file is written either way).
    */
   async saveIni(id: string, filename: string, content: string): Promise<InstanceConfig | null> {
+    // The file as it was, to tell what this edit removed. An unreadable one must not block the save.
+    let previous = '';
+    try {
+      previous = arkConfigService.readIniFile(id, filename) ?? '';
+    } catch {
+      previous = '';
+    }
     arkConfigService.writeIniFile(id, filename, content);
     try {
       const existing = instanceUtils.getInstance(id);
       if (!existing) return null;
-      const saved = await instanceUtils.saveInstance({ ...existing, ...arkConfigService.parseIniToConfig(filename, content) });
+      const saved = await instanceUtils.saveInstance({ ...existing, ...arkConfigService.parseIniToConfig(filename, content, previous) });
       if (saved.error) {
         console.warn(`[local-runtime] Could not merge ${filename} into the instance config: ${saved.error}`);
         return null;

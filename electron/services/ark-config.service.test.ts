@@ -224,6 +224,41 @@ describe('ArkConfigService', () => {
       expect(writes['RUNTIME/GameUserSettings.ini']).toBe(writes[GUS]);
     });
 
+    // ARK rewrites its own copy from memory on shutdown, so a line edited in the panel while the
+    // server ran came back next to its old value, which ARK read last and used.
+    it('takes a custom setting both copies have from the panel\'s copy alone', () => {
+      jest.mocked(getInstanceConfigDir).mockReturnValueOnce('RUNTIME');
+      jest.mocked(isInstanceIsolated).mockReturnValueOnce(true);
+      existing[GUS] = '[Custom]\nGreeting=New\n';
+      existing['RUNTIME/GameUserSettings.ini'] = '[Custom]\nGreeting=Old\nOnlyArk=1\n';
+
+      service.writeArkConfigFiles('INSTANCE_DIR', {}, 'a1');
+
+      expect(writes[GUS]).toBe('[Custom]\nGreeting=New\nOnlyArk=1\n\n');
+    });
+
+    it('keeps a repeated setting from one copy, never a mix of both', () => {
+      jest.mocked(getInstanceConfigDir).mockReturnValueOnce('RUNTIME');
+      jest.mocked(isInstanceIsolated).mockReturnValueOnce(true);
+      existing[GAME] = '[/script/shootergame.shootergamemode]\nConfigOverrideItemMaxQuantity=(A)\nConfigOverrideItemMaxQuantity=(B)\n';
+      existing['RUNTIME/Game.ini'] = '[/script/shootergame.shootergamemode]\nconfigoverrideitemmaxquantity=(A)\nConfigOverrideItemMaxQuantity=(C)\n';
+
+      service.writeArkConfigFiles('INSTANCE_DIR', {}, 'a1');
+
+      expect(writes[GAME]).toBe('[/script/shootergame.shootergamemode]\nConfigOverrideItemMaxQuantity=(A)\nConfigOverrideItemMaxQuantity=(B)\n\n');
+    });
+
+    it('keeps a key from both copies when each has it in a different section', () => {
+      jest.mocked(getInstanceConfigDir).mockReturnValueOnce('RUNTIME');
+      jest.mocked(isInstanceIsolated).mockReturnValueOnce(true);
+      existing[GUS] = '[A]\nK=1\n';
+      existing['RUNTIME/GameUserSettings.ini'] = '[B]\nK=2\n';
+
+      service.writeArkConfigFiles('INSTANCE_DIR', {}, 'a1');
+
+      expect(writes[GUS]).toBe('[A]\nK=1\n\n[B]\nK=2\n\n');
+    });
+
     // Every instance on the shared install writes that copy, so its custom lines may be another
     // instance's; merging them leaked one server's settings into the next.
     it('keeps no custom lines from a copy ARK reads that the instance shares', () => {
@@ -315,6 +350,42 @@ describe('ArkConfigService', () => {
 
       expect(writes[GAME]).toBe('');
       expect(writes[runtimeGame]).toBe('');
+    });
+
+    it('writes the panel\'s MOTD over both copies\' lines, the reported bug', () => {
+      jest.mocked(getInstanceConfigDir).mockReturnValueOnce('RUNTIME');
+      jest.mocked(isInstanceIsolated).mockReturnValueOnce(true);
+      existing[GUS] = '[MessageOfTheDay]\nMessage=New\nDuration=30\nMessage=Old\n';
+      existing['RUNTIME/GameUserSettings.ini'] = '[MessageOfTheDay]\nMessage=Old\nDuration=30\n';
+
+      service.writeArkConfigFiles('INSTANCE_DIR', { motdMessage: 'New', motdDuration: 30 }, 'a1');
+
+      expect(writes[GUS]).toBe('[MessageOfTheDay]\nMessage=New\nDuration=30\n\n');
+      expect(writes['RUNTIME/GameUserSettings.ini']).toBe(writes[GUS]);
+    });
+
+    it('removes the MOTD once its message is cleared', () => {
+      existing[GUS] = '[MessageOfTheDay]\nMessage=Old\nDuration=30\n';
+      service.writeArkConfigFiles('INSTANCE_DIR', { motdMessage: '' }, 'bad id');
+      expect(writes[GUS]).toBe('');
+    });
+
+    it('owns the MOTD when only its duration is set, writing none without a message', () => {
+      existing[GUS] = '[MessageOfTheDay]\nMessage=Old\nDuration=10\n';
+      service.writeArkConfigFiles('INSTANCE_DIR', { motdDuration: 30 }, 'bad id');
+      expect(writes[GUS]).toBe('');
+    });
+
+    it('keeps MOTD lines as custom while the config has no MOTD', () => {
+      existing[GUS] = '[MessageOfTheDay]\nMessage=Hand\n';
+      service.writeArkConfigFiles('INSTANCE_DIR', {}, 'bad id');
+      expect(writes[GUS]).toBe('[MessageOfTheDay]\nMessage=Hand\n\n');
+    });
+
+    it('keeps Message and Duration lines of other sections', () => {
+      existing[GUS] = '[Custom]\nMessage=keep\nDuration=5\n';
+      service.writeArkConfigFiles('INSTANCE_DIR', { motdMessage: 'Hi' }, 'bad id');
+      expect(writes[GUS]).toBe('[MessageOfTheDay]\nMessage=Hi\n\n[Custom]\nMessage=keep\nDuration=5\n\n');
     });
   });
 
@@ -421,6 +492,21 @@ describe('ArkConfigService', () => {
       expect(gus).toBe('[Mod_928]\nGood=1\n\n');
       expect(console.warn).toHaveBeenCalled();
     });
+
+    it('writes the MOTD to [MessageOfTheDay], its line breaks as \\n', () => {
+      expect(service.buildIniFiles({ motdMessage: 'Welcome!\r\nWipe Friday', motdDuration: 30 })['GameUserSettings.ini'])
+        .toBe('[MessageOfTheDay]\nMessage=Welcome!\\nWipe Friday\nDuration=30\n\n');
+    });
+
+    it('writes no MOTD lines for an empty message, and no Duration line for an unusable one', () => {
+      expect(service.buildIniFiles({ motdMessage: '', motdDuration: 30 })['GameUserSettings.ini']).toBe('');
+      expect(service.buildIniFiles({ motdMessage: 'Hi', motdDuration: null })['GameUserSettings.ini']).toBe('[MessageOfTheDay]\nMessage=Hi\n\n');
+      expect(service.buildIniFiles({ motdMessage: 'Hi', motdDuration: 0 })['GameUserSettings.ini']).toBe('[MessageOfTheDay]\nMessage=Hi\n\n');
+    });
+
+    it('strips control characters from the MOTD', () => {
+      expect(service.buildIniFiles({ motdMessage: 'a\u0000b\tc' })['GameUserSettings.ini']).toBe('[MessageOfTheDay]\nMessage=abc\n\n');
+    });
   });
 
   describe('parseIniToConfig', () => {
@@ -448,6 +534,34 @@ describe('ArkConfigService', () => {
       const config = service.parseIniToConfig('GameUserSettings.ini', '[ServerSettings]\nEnableExtraStructurePreventionVolumes=True');
 
       expect(config).toEqual({ bEnableExtraStructurePreventionVolumes: true });
+    });
+
+    it('reads the MOTD from GameUserSettings.ini only', () => {
+      const ini = '[MessageOfTheDay]\nMessage=Hi\\nthere\nDuration=30';
+      expect(service.parseIniToConfig('GameUserSettings.ini', ini)).toEqual({ motdMessage: 'Hi\nthere', motdDuration: 30 });
+      expect(service.parseIniToConfig('Game.ini', ini)).toEqual({});
+    });
+
+    it('clears the MOTD when an edit removes its section', () => {
+      expect(service.parseIniToConfig('GameUserSettings.ini', '[ServerSettings]\nXPMultiplier=2',
+        '[ServerSettings]\nXPMultiplier=2\n[MessageOfTheDay]\nMessage=Old\nDuration=30'))
+        .toEqual({ xpMultiplier: 2, motdMessage: '', motdDuration: null });
+    });
+
+    it('clears only the Duration when an edit removes that line', () => {
+      expect(service.parseIniToConfig('GameUserSettings.ini', '[MessageOfTheDay]\nMessage=Hi',
+        '[MessageOfTheDay]\nMessage=Hi\nDuration=30'))
+        .toEqual({ motdMessage: 'Hi', motdDuration: null });
+    });
+
+    // The file is rewritten only at a start, so it can lack an MOTD set in the General tab since then.
+    it('leaves the MOTD alone when the file had none before the edit', () => {
+      expect(service.parseIniToConfig('GameUserSettings.ini', '[ServerSettings]\nXPMultiplier=2', '[ServerSettings]\nXPMultiplier=1'))
+        .toEqual({ xpMultiplier: 2 });
+    });
+
+    it('never clears the MOTD from a Game.ini edit', () => {
+      expect(service.parseIniToConfig('Game.ini', '', '[MessageOfTheDay]\nMessage=Old')).toEqual({});
     });
   });
 
@@ -481,6 +595,25 @@ describe('ArkConfigService', () => {
 
       expect(config).toEqual({ maxPlayers: 40 });
       expect(unmapped).toEqual([]);
+    });
+
+    // A numeric password stored as a number fails the settings page's validation, which then
+    // refuses every save of that server.
+    it('keeps passwords, names and directories that look like numbers or booleans as text', () => {
+      const { config } = service.readIniSettings([
+        '[ServerSettings]', 'ServerAdminPassword=12345', 'ServerPassword=0042', 'AltSaveDirectoryName=2024', 'XPMultiplier=2.5',
+        '[SessionSettings]', 'SessionName=True'
+      ].join('\n'));
+
+      expect(config).toEqual({
+        serverAdminPassword: '12345', serverPassword: '0042', altSaveDirectoryName: '2024', sessionName: 'True', xpMultiplier: 2.5
+      });
+    });
+
+    it('reports Message lines outside [MessageOfTheDay] as unmapped, and the MOTD as mapped', () => {
+      const { config, unmapped } = service.readIniSettings('[ServerSettings]\nMessage=x\n[MessageOfTheDay]\nMessage=12345');
+      expect(config).toEqual({ motdMessage: '12345' });
+      expect(unmapped).toEqual(['ServerSettings: Message']);
     });
   });
 

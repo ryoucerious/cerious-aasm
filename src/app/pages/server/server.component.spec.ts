@@ -500,6 +500,21 @@ describe('ServerComponent', () => {
       expect(mockNotification.warning).toHaveBeenCalled();
     });
 
+    it('does not report a mod change as done when validation stopped the save', () => {
+      mockServerConfig.validateServerConfiguration.and.returnValue({ isValid: false, errors: ['Admin Password must be a string'], warnings: [] });
+      const mod = component.modList[0];
+
+      component.onAddMod({ id: '2', name: 'Two' });
+      component.onUpdateModSettings({ mod, settings: { Speed: '5' } });
+      mod.enabled = false;
+      component.onToggleMod(mod);
+      component.onRemoveMod(mod);
+
+      expect(mockServerConfig.saveServerSettings).not.toHaveBeenCalled();
+      expect(mockNotification.success).not.toHaveBeenCalled();
+      expect(mockNotification.error).toHaveBeenCalledWith('Admin Password must be a string', 'Configuration Validation Failed');
+    });
+
     it('rebuilds the rows after an import or copy, then saves', () => {
       component.activeServerInstance!.mods = ['5'];
       component.activeServerInstance!.enabledMods = ['5'];

@@ -193,7 +193,7 @@ describe('server-instance-handler', () => {
       await request('save-ini-file', { instanceId: 'a1', filename: 'GameUserSettings.ini', content: 'MaxPlayers=20', requestId: 'r1' });
 
       expect(mockArkConfig.writeIniFile).toHaveBeenCalledWith('a1', 'GameUserSettings.ini', 'MaxPlayers=20');
-      expect(mockArkConfig.parseIniToConfig).toHaveBeenCalledWith('GameUserSettings.ini', 'MaxPlayers=20');
+      expect(mockArkConfig.parseIniToConfig).toHaveBeenCalledWith('GameUserSettings.ini', 'MaxPlayers=20', '');
       expect(mockInstanceUtils.saveInstance).toHaveBeenCalledWith(saved);
       expect(broadcasts('server-instance-updated')).toEqual([saved]);
       expect(replies('save-ini-file')).toEqual([{ success: true, instanceId: 'a1', filename: 'GameUserSettings.ini', requestId: 'r1' }]);

@@ -186,6 +186,37 @@ describe('AutomationService', () => {
     });
   });
 
+  // A server moved here after startup showed its restart schedule on, from config.json, but nothing
+  // here had armed it, so the restart never came until the schedule was turned off and on again.
+  describe('adoptInstance', () => {
+    it('arms what the config.json of a server that arrived here enables', () => {
+      const spyCrash = service['crashDetectionService'].startCrashDetection = jest.fn();
+      const spyRestart = service['scheduledRestartService'].scheduleRestart = jest.fn();
+      getInstance.mockReturnValue({ id: 'id', crashDetectionEnabled: true, scheduledRestartEnabled: true, restartTime: '05:00' });
+
+      service.adoptInstance('id');
+
+      expect(service['automations'].get('id')!.settings).toMatchObject({ scheduledRestartEnabled: true, restartTime: '05:00' });
+      expect(spyCrash).toHaveBeenCalledWith('id');
+      expect(spyRestart).toHaveBeenCalledWith('id');
+    });
+
+    // The page asks for the status as soon as the server is listed here, which can be before its
+    // files are: that made a record with the defaults, which then stood in for the real settings.
+    it('replaces a record made before the server\'s files were here', () => {
+      const spyRestartStop = service['scheduledRestartService'].unscheduleRestart = jest.fn();
+      const spyRestart = service['scheduledRestartService'].scheduleRestart = jest.fn();
+      service['automations'].set('id', makeAutomation());
+      getInstance.mockReturnValue({ id: 'id', scheduledRestartEnabled: true, restartTime: '05:00' });
+
+      service.adoptInstance('id');
+
+      expect(spyRestartStop).toHaveBeenCalledWith('id');
+      expect(service['automations'].get('id')!.settings).toMatchObject({ scheduledRestartEnabled: true, restartTime: '05:00' });
+      expect(spyRestart).toHaveBeenCalledWith('id');
+    });
+  });
+
   it('should cleanup and stop crash/restart', () => {
     const spyCrash = service['crashDetectionService'].stopCrashDetection = jest.fn();
     const spyRestart = service['scheduledRestartService'].unscheduleRestart = jest.fn();

@@ -207,4 +207,30 @@ describe('GeneralTabComponent', () => {
     const mark = (fixture.nativeElement as HTMLElement).querySelector('.pending-mark');
     expect(mark?.textContent?.trim()).toBe('Next restart');
   });
+
+  describe('a textarea field', () => {
+    beforeEach(() => {
+      component.generalFields = [{ tab: 'general', key: 'motdMessage', label: 'Message of the Day', type: 'textarea', description: '' }];
+      component.serverInstance = { motdMessage: 'Hi\nthere' };
+    });
+
+    it('shows the value on several lines and saves on blur', async () => {
+      const saves: void[] = [];
+      component.saveSettings.subscribe(() => saves.push(undefined));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const box = (fixture.nativeElement as HTMLElement).querySelector('textarea') as HTMLTextAreaElement;
+
+      expect(box.value).toBe('Hi\nthere');
+      box.dispatchEvent(new Event('blur'));
+      expect(saves.length).toBe(1);
+    });
+
+    it('is disabled while the settings are locked', async () => {
+      component.isLocked = true;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(((fixture.nativeElement as HTMLElement).querySelector('textarea') as HTMLTextAreaElement).disabled).toBeTrue();
+    });
+  });
 });

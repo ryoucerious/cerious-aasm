@@ -2,12 +2,14 @@ jest.mock('fs', () => ({ mkdtempSync: jest.fn(), writeFileSync: jest.fn(), rmSyn
 jest.mock('os', () => ({ tmpdir: jest.fn(() => '/tmp') }));
 jest.mock('../../utils/ark/instance.utils', () => ({ getInstance: jest.fn() }));
 jest.mock('../automation/automation.service', () => ({
-  automationService: { setManuallyStopped: jest.fn(), forgetInstance: jest.fn(), restoreInstance: jest.fn() }
+  automationService: { setManuallyStopped: jest.fn(), forgetInstance: jest.fn(), restoreInstance: jest.fn(), adoptInstance: jest.fn() }
 }));
 jest.mock('../messaging.service', () => ({ messagingService: { sendToAll: jest.fn() } }));
 jest.mock('./server-lifecycle.service', () => ({ serverLifecycleService: { startServerInstance: jest.fn() } }));
 jest.mock('./server-management.service', () => ({
-  serverManagementService: { getAllInstances: jest.fn(), importFromBackup: jest.fn(), deleteInstance: jest.fn() }
+  serverManagementService: {
+    getAllInstances: jest.fn(), importFromBackup: jest.fn(), deleteInstance: jest.fn(), rearmSchedules: jest.fn(), stopSchedules: jest.fn(async () => undefined)
+  }
 }));
 jest.mock('./server-process.service', () => ({ serverProcessService: { forceKillServerProcess: jest.fn() } }));
 
@@ -152,6 +154,24 @@ describe('ServerInstanceService', () => {
       await expect(serverInstanceService.deleteInstance('a1')).resolves.toEqual({ success: false, id: 'a1' });
 
       expect(automationService.restoreInstance).toHaveBeenCalledWith('a1');
+    });
+  });
+
+  // After a move, the restart schedule, announcements and backups ran on the machine the server had
+  // left (failing there) and not on the one it moved to.
+  describe('a server moving between machines', () => {
+    it('starts what runs on a timer for a server that arrived, from the settings it brought', () => {
+      serverInstanceService.adoptMovedInstance('a1');
+
+      expect(automationService.adoptInstance).toHaveBeenCalledWith('a1');
+      expect(mockManagement.rearmSchedules).toHaveBeenCalledWith('a1');
+    });
+
+    it('stops what runs on a timer here for a server that left', async () => {
+      await serverInstanceService.releaseMovedInstance('a1');
+
+      expect(automationService.forgetInstance).toHaveBeenCalledWith('a1');
+      expect(mockManagement.stopSchedules).toHaveBeenCalledWith('a1');
     });
   });
 

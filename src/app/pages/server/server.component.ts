@@ -331,14 +331,15 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
     this.subscriptions = [];
   }
 
-  saveSettings() {
+  /** False when nothing was sent: no server, or validation failed and has said why. */
+  saveSettings(): boolean {
     const server = this.activeServerInstance;
-    if (!server?.id) return;
+    if (!server?.id) return false;
 
     const validation = this.serverConfigurationService.validateServerConfiguration(server);
     if (!validation.isValid) {
       this.notificationService.error(validation.errors.join('\n'), 'Configuration Validation Failed');
-      return;
+      return false;
     }
     if (validation.warnings.length > 0) {
       this.notificationService.warning(validation.warnings.join('\n'), 'Configuration Warnings');
@@ -360,6 +361,7 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
         this.notificationService.error('Failed to save server configuration.', 'Save Failed');
       }
     });
+    return true;
   }
 
   /** Import or copy replaced settings in bulk: rebuild the mod rows from them, then save. */
@@ -393,8 +395,7 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
     server.modSettings = { ...server.modSettings, [id]: { _name: name } };
     server.enabledMods = [...(server.enabledMods ?? []), id];
 
-    this.saveSettings();
-    this.notificationService.success('Mod added successfully');
+    if (this.saveSettings()) this.notificationService.success('Mod added successfully');
   }
 
   onRemoveMod(mod: ModEntry) {
@@ -410,8 +411,7 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
       server.modSettings = kept;
     }
 
-    this.saveSettings();
-    this.notificationService.success('Mod removed successfully');
+    if (this.saveSettings()) this.notificationService.success('Mod removed successfully');
   }
 
   onUpdateModSettings(data: { mod: ModEntry; settings: Record<string, string> }) {
@@ -426,8 +426,7 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
     if (name) stored._name = name;
     server.modSettings = { ...server.modSettings, [mod.id]: stored };
 
-    this.saveSettings();
-    this.notificationService.success('Mod settings updated successfully');
+    if (this.saveSettings()) this.notificationService.success('Mod settings updated successfully');
   }
 
   /** The mods page has already flipped `mod.enabled`; this records it on the server and saves. */
@@ -446,8 +445,7 @@ export class ServerComponent implements OnInit, OnDestroy, ServerPageState {
       server.enabledMods = enabled.filter(id => id !== mod.id);
     }
 
-    this.saveSettings();
-    this.notificationService.success(`Mod ${mod.enabled ? 'enabled' : 'disabled'} successfully`);
+    if (this.saveSettings()) this.notificationService.success(`Mod ${mod.enabled ? 'enabled' : 'disabled'} successfully`);
   }
 
   /** Builds the mod rows from the server's mod ids, enabled list and stored names. */

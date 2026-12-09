@@ -2,6 +2,30 @@
 
 All notable changes to Cerious AASM (ARK: Survival Ascended Server Manager) will be documented in this file.
 
+## [1.3.6] - 2026-12-08
+
+The message of the day on the General tab, moves between mesh machines that bring the whole server and its schedules, and backups that keep the AsaApi loader.
+
+> **Upgrading.**
+>
+> - Update every machine in a mesh to the same version.
+> - A server moved to another machine with an earlier version left its AsaApi (`AsaApiLoader.exe` and the `ArkApi` folder with its plugins and their configs) and its mod config files on the old machine. The old machine keeps them for 14 days after the move, in `AASMServer/ShooterGame/Saved/MeshMoved/<server id>-<time>` under its Server Data Directory. While the server is stopped, copy what is missing into `AASMServer/ShooterGame/Saved/Servers/<server id>` on its new machine, keeping the same folder layout.
+> - The restart schedules, broadcasts and scheduled backups of servers moved with an earlier version start again when the app restarts, which updating does.
+> - A setting edited by hand in the INI files ARK writes is replaced at the next start when Expert Mode has the same setting in the same section. Make such edits in Expert Mode.
+
+### New Features & Improvements
+
+- **Message of the Day on the General Tab**: The General tab has **Message of the Day**, a box that takes several lines, and **Message Duration (seconds)**. They are written to GameUserSettings.ini under `[MessageOfTheDay]` as `Message=` and `Duration=`, with each line break written as `\n`. An empty message means no message of the day. An MOTD edited or removed in Expert Mode shows in the fields, and an MOTD already in a server's GameUserSettings.ini appears there after updating. Copy Settings copies both under General. Like other settings, a change takes effect at the next restart.
+
+### Bug Fixes
+
+- **Moves Left AsaApi and Mod Configs Behind**: Moving a server to another machine in a mesh carried only its saves, its INI files and a few settings files. AsaApi (`AsaApiLoader.exe` and the `ArkApi` folder with its plugins and their configs), mod config files and backup settings stayed on the old machine. A move now carries everything in the server's folder except logs, crash reports and the game files the new machine's own ARK install supplies. A server's downloaded mods now go with it too, so a server with many mods takes longer to move.
+- **Moved Servers' Schedules Did Not Run**: A server moved to another machine showed its restart schedule as on, but it was never restarted, and its broadcasts and scheduled backups did not run either. The new machine set these up only when the app started or the server's settings were saved. It now starts them as soon as the server's files arrive, from the settings the server brought, and the old machine stops its own for a server that has left. Turning a schedule off and on again is no longer needed.
+- **Backups Left Out the AsaApi Loader**: A backup skipped every file directly in the server's `ShooterGame/Binaries/Win64` folder, to leave out the game files copied there from the shared ARK install at every start. That also left out `AsaApiLoader.exe`, so a restored server had its AsaApi plugins but started without AsaApi. Backups now leave out only the files the shared install supplies. Restoring a backup made with an earlier version keeps the server's current loader when the backup has an `ArkApi` folder.
+- **Expert Mode Edits Undone by a Restart**: A setting edited in Expert Mode while its server ran, such as the message of the day, came back as the old value after the restart. ARK writes its own copy of GameUserSettings.ini when it stops, and the next start merged both copies with ARK's line last, which is the one ARK uses. Where both copies have a setting, the app's copy is now used. Settings that only ARK's copy has are still kept.
+- **Number-Only Passwords Blocked Saving**: A server password, admin password or session name made only of digits and saved from Expert Mode was stored as a number. The server's settings could then no longer be saved, with an error that the password must be a string. These settings are now kept as text, including ones an earlier version stored as numbers.
+- **Mod Changes Reported as Saved**: Adding, removing, enabling or disabling a mod, or changing its settings, said it had succeeded even when a settings check stopped the save. Now only the reason the save was stopped is shown.
+
 ## [1.3.5] - 2026-11-28
 
 Admins and priority players managed from the Player Access page, a player chart that keeps up and counts every machine in a mesh, dev builds of mods, and no console window when a server starts.

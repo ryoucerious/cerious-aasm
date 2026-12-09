@@ -64,6 +64,8 @@ export interface InstanceConfig extends Partial<AutomationSettings> {
   gamePort?: number | string;
   queryPort?: number | string;
   rconPort?: number | string;
+  motdMessage?: string;
+  motdDuration?: number | null;
   maxPlayers?: number;
   winLiveMaxPlayers?: number;
   multiHome?: string;

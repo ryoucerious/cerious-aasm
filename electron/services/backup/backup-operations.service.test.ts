@@ -91,6 +91,28 @@ describe('BackupOperationsService (real fs)', () => {
       expect(entries.sort()).toEqual(['SavedArks/TheIsland_WP/TheIsland_WP.ark', 'config.json']);
     });
 
+    // A backup kept ArkApi but not the loader that starts it, so a restored server ran without AsaApi.
+    it('keeps the server\'s own files in Win64, AsaApiLoader.exe among them, and not the game binaries each start copies there', async () => {
+      const sharedWin64 = path.join(root, 'install', 'AASMServer', 'ShooterGame', 'Binaries', 'Win64');
+      fs.mkdirSync(sharedWin64, { recursive: true });
+      fs.writeFileSync(path.join(sharedWin64, 'ArkAscendedServer.exe'), 'exe');
+      const win64 = path.join(serverPath, 'ShooterGame', 'Binaries', 'Win64');
+      fs.mkdirSync(path.join(win64, 'ArkApi', 'Plugins', 'ArkShop'), { recursive: true });
+      fs.writeFileSync(path.join(win64, 'ArkAscendedServer.exe'), 'exe');
+      fs.writeFileSync(path.join(win64, 'AsaApiLoader.exe'), 'loader');
+      fs.writeFileSync(path.join(win64, 'ArkApi', 'Plugins', 'ArkShop', 'config.json'), '{}');
+
+      const made = await service.createBackupInternal('a1', serverPath, 'manual', 'With API');
+
+      const entries = new AdmZip(made.filePath).getEntries().map(entry => entry.entryName.replace(/\\/g, '/'));
+      expect(entries.sort()).toEqual([
+        'SavedArks/TheIsland_WP/TheIsland_WP.ark',
+        'ShooterGame/Binaries/Win64/ArkApi/Plugins/ArkShop/config.json',
+        'ShooterGame/Binaries/Win64/AsaApiLoader.exe',
+        'config.json'
+      ]);
+    });
+
     // The second backup used to replace the first without a word.
     it('keeps an earlier manual backup of the same name', async () => {
       await service.createBackupInternal('a1', serverPath, 'manual', 'Before update');
@@ -293,6 +315,50 @@ describe('BackupOperationsService (real fs)', () => {
 
     it('refuses a server path that is not absolute', async () => {
       await expect(service.restoreBackupInternal('My', 'Servers/a1')).rejects.toThrow('invalid server path');
+    });
+
+    describe('AsaApi', () => {
+      const LOADER = 'ShooterGame/Binaries/Win64/AsaApiLoader.exe';
+      const loader = () => path.join(serverPath, ...LOADER.split('/'));
+
+      beforeEach(() => {
+        fs.mkdirSync(path.dirname(loader()), { recursive: true });
+        fs.writeFileSync(loader(), 'loader');
+      });
+
+      // Backups made before they kept the loader hold ArkApi without it: restoring one left a
+      // server with its plugins and no way to load them.
+      it('keeps the server\'s loader when the backup has AsaApi without one', async () => {
+        archive('Older.zip', {
+          'config.json': '{"id":"a1","name":"Alpha"}',
+          'ShooterGame/Binaries/Win64/ArkApi/Plugins/ArkShop/config.json': '{}'
+        });
+
+        await service.restoreBackupInternal('Older', serverPath);
+
+        expect(fs.readFileSync(loader(), 'utf8')).toBe('loader');
+        expect(fs.existsSync(path.join(serverPath, 'ShooterGame', 'Binaries', 'Win64', 'ArkApi', 'Plugins', 'ArkShop', 'config.json'))).toBe(true);
+      });
+
+      it('restores the backup\'s own loader when it has one', async () => {
+        archive('Newer.zip', {
+          'config.json': '{"id":"a1","name":"Alpha"}',
+          [LOADER]: 'loader from the backup',
+          'ShooterGame/Binaries/Win64/ArkApi/Plugins/ArkShop/config.json': '{}'
+        });
+
+        await service.restoreBackupInternal('Newer', serverPath);
+
+        expect(fs.readFileSync(loader(), 'utf8')).toBe('loader from the backup');
+      });
+
+      it('leaves the loader out when the backup is from before AsaApi was installed', async () => {
+        archive('Plain.zip', { 'config.json': '{"id":"a1","name":"Alpha"}' });
+
+        await service.restoreBackupInternal('Plain', serverPath);
+
+        expect(fs.existsSync(loader())).toBe(false);
+      });
     });
   });
 

@@ -4,6 +4,7 @@ import { getArkServerDir, getInstanceConfigDir, isInstanceIsolated } from '../ut
 import { getInstanceDir } from '../utils/ark/instance.utils';
 import { validateInstanceId } from '../utils/validation.utils';
 import type { InstanceConfig } from '../types/server-instance.types';
+import { MOTD_SECTION, encodeMotdMessage, readMotdFromIni } from '../utils/ark/motd.utils';
 
 export type IniFileName = 'GameUserSettings.ini' | 'Game.ini';
 export type IniFiles = Record<IniFileName, string>;
@@ -60,6 +61,10 @@ const LINE_BREAK = /\r\n|\r|\n/;
 function isTrue(value: unknown): boolean {
   return value === true || value === 'true';
 }
+
+// Free text, read as written: a password of "0042" is not the number 42, nor a session name of
+// "True" a boolean.
+const TEXT_SETTINGS = new Set(['altSaveDirectoryName', 'serverPassword', 'serverAdminPassword', 'sessionName']);
 
 function coerceIniValue(value: string): string | number | boolean {
   const lower = value.toLowerCase();
@@ -390,6 +395,15 @@ export class ArkConfigService {
       }
     }
 
+    // The config may hold anything, so the MOTD is type-checked here. An empty message means no MOTD.
+    const { motdMessage, motdDuration } = config as { motdMessage?: unknown; motdDuration?: unknown };
+    if (typeof motdMessage === 'string' && motdMessage !== '') {
+      add('GameUserSettings.ini', MOTD_SECTION, `Message=${iniValue(encodeMotdMessage(motdMessage))}`);
+      if (typeof motdDuration === 'number' && Number.isFinite(motdDuration) && motdDuration > 0) {
+        add('GameUserSettings.ini', MOTD_SECTION, `Duration=${motdDuration}`);
+      }
+    }
+
     return files;
   }
 
@@ -410,6 +424,11 @@ export class ArkConfigService {
     if (config.rconPort) {
       keys.add('rconenabled');
     }
+    // Section-qualified: Message and Duration are common key names in other sections.
+    if (config.motdMessage !== undefined || config.motdDuration !== undefined) {
+      keys.add(`${MOTD_SECTION.toLowerCase()}/message`);
+      keys.add(`${MOTD_SECTION.toLowerCase()}/duration`);
+    }
     return keys;
   }
 
@@ -422,7 +441,7 @@ export class ArkConfigService {
     return preserved;
   }
 
-  /** Custom lines from each file in turn, skipping lines an earlier file already had. */
+  /** Custom lines from each file in turn. A key an earlier file has in a section is taken from that file alone. */
   private collectPreservedLines(filePaths: string[], managedKeys: Set<string>): PreservedSections {
     const merged: PreservedSections = new Map();
     for (const filePath of new Set(filePaths)) {
@@ -432,11 +451,15 @@ export class ArkConfigService {
           merged.set(section, entry);
           continue;
         }
-        const seen = new Set(existing.lines.map(line => line.toLowerCase()));
-        existing.lines.push(...entry.lines.filter(line => !seen.has(line.toLowerCase())));
+        const seen = new Set(existing.lines.map(line => this.lineKey(line)));
+        existing.lines.push(...entry.lines.filter(line => !seen.has(this.lineKey(line))));
       }
     }
     return merged;
+  }
+
+  private lineKey(line: string): string {
+    return line.substring(0, line.indexOf('=')).trim().toLowerCase();
   }
 
   /** The `key=value` lines of an existing file whose keys are not managed, by lowercased section. */
@@ -472,7 +495,8 @@ export class ArkConfigService {
       const eqIdx = line.indexOf('=');
       if (eqIdx === -1) continue;
 
-      if (!managedKeys.has(line.substring(0, eqIdx).trim().toLowerCase())) {
+      const key = this.lineKey(line);
+      if (!managedKeys.has(key) && !managedKeys.has(`${currentSection}/${key}`)) {
         if (!result.has(currentSection)) {
           result.set(currentSection, { header: currentSectionHeader, lines: [] });
         }
@@ -523,8 +547,8 @@ export class ArkConfigService {
     const instanceDir = getInstanceDir(instanceId);
     const configDir = path.join(instanceDir, 'Config', 'WindowsServer');
     // The next start merges custom lines from the instance's own runtime copy too, which would
-    // otherwise bring back the old value of a line edited here. The editor is locked while the
-    // server runs, so nothing else is writing that copy.
+    // otherwise bring back the old value of a line edited here. ARK rewrites a running server's
+    // copy at shutdown, and the next start takes the panel's copy of any key both have.
     const runtime = this.getRuntimeConfigDir(instanceDir, {}, instanceId);
     for (const dir of runtime.own ? [configDir, runtime.dir] : [configDir]) {
       fs.mkdirSync(dir, { recursive: true });
@@ -532,9 +556,20 @@ export class ArkConfigService {
     }
   }
 
-  /** The config properties set in one INI file, as the raw INI editor saves it. See readIniSettings. */
-  parseIniToConfig(filename: string, content: string): Record<string, unknown> {
-    return this.readIniSettings(content, { filename }).config;
+  /**
+   * The config properties set in one INI file, as the raw INI editor saves it. See readIniSettings.
+   * `previous` is the file before the edit: an MOTD it had and the edit removed is cleared, which
+   * the keys alone cannot say.
+   */
+  parseIniToConfig(filename: string, content: string, previous = ''): Record<string, unknown> {
+    const config = this.readIniSettings(content, { filename }).config;
+    if (filename === 'GameUserSettings.ini') {
+      const before = readMotdFromIni(previous);
+      const after = readMotdFromIni(content);
+      if (before.motdMessage !== undefined && after.motdMessage === undefined) config.motdMessage = '';
+      if (before.motdDuration !== undefined && after.motdDuration === undefined) config.motdDuration = null;
+    }
+    return config;
   }
 
   /**
@@ -563,6 +598,7 @@ export class ArkConfigService {
     const stats: Record<string, number[]> = {};
     const unmapped: string[] = [];
     let section = '';
+    const readsMotd = !filename || filename === 'GameUserSettings.ini';
 
     for (const rawLine of content.split(LINE_BREAK)) {
       const line = rawLine.trim();
@@ -576,6 +612,8 @@ export class ArkConfigService {
 
       const eqIdx = line.indexOf('=');
       if (eqIdx <= 0) continue;
+      // The MOTD is read whole below, as text.
+      if (readsMotd && section.toLowerCase() === 'messageoftheday' && /^(message|duration)$/i.test(line.substring(0, eqIdx).trim())) continue;
       const rawKey = line.substring(0, eqIdx).trim();
       const rawValue = line.substring(eqIdx + 1).trim();
       const iniKey = rawKey.toLowerCase();
@@ -596,7 +634,7 @@ export class ArkConfigService {
       const configKey = keys.get(iniKey);
       const legacyKey = legacyKeys.get(iniKey);
       if (configKey) {
-        config[configKey] = coerceIniValue(rawValue);
+        config[configKey] = TEXT_SETTINGS.has(configKey) ? rawValue : coerceIniValue(rawValue);
       } else if (legacyKey) {
         fromLegacy[legacyKey] = coerceIniValue(rawValue);
       } else {
@@ -604,7 +642,7 @@ export class ArkConfigService {
       }
     }
 
-    return { config: { ...fromLegacy, ...stats, ...config }, unmapped };
+    return { config: { ...fromLegacy, ...stats, ...config, ...(readsMotd ? readMotdFromIni(content) : {}) }, unmapped };
   }
 }
 

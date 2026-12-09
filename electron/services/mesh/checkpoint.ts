@@ -2,35 +2,60 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { pipeline } from 'stream/promises';
-import { getInstanceDir, getInstanceSaveDir, getInstancesBaseDir } from '../../utils/ark/instance.utils';
+import { getInstanceDir, getInstancesBaseDir } from '../../utils/ark/instance.utils';
+import { sharedWin64FileNames } from '../../utils/ark/ark-server/ark-server-isolation.utils';
 
 /**
- * A move's checkpoint is the server's config and saves. The SteamCMD tree and Proton prefix stay
- * where they are; the destination recreates the prefix from the instance id. Files are streamed,
- * never held in memory whole, so a large world moves like a small one.
+ * A move's checkpoint is everything in the server's directory that is its own: its config and
+ * saves, its INI files (with the lines added by hand), AsaApi with its plugins and their configs,
+ * what mods keep there, its backup settings, its join lists. Left out is what the destination
+ * makes again from its own install: the links into the shared install (Content, Engine, ...),
+ * the game's executable and DLLs that every start copies into the server's Win64 folder, and
+ * logs. The SteamCMD tree and Proton prefix stay where they are; the destination recreates the
+ * prefix from the instance id. Files are streamed, never held in memory whole, so a large world
+ * moves like a small one.
  *
  * The checksum is sha256 over each relative path then its bytes, paths in code-point order, so
  * both ends compute it the same way whatever their locale.
  */
 
-/**
- * Files of the server's own that go with it besides its config and saves: the exclusive join
- * list (copied next to the executable at every start), the record of transfer data already
- * brought into its cluster, so it is not brought in again on the destination, and its own copy of
- * the INI files, which keeps the lines added by hand that the app has no setting for.
- */
-const CARRIED_FILES = [
-  'config.json', 'PlayersExclusiveJoinList.txt', 'cluster-import.json',
-  'Config/WindowsServer/GameUserSettings.ini', 'Config/WindowsServer/Game.ini'
-];
+/** The server's worlds. A link here is followed: the saves may be kept on another drive. */
+const SAVE_DIR = 'SavedArks';
+/** Where every start copies the loose files of the shared install's folder of the same name. */
+const WIN64 = 'shootergame/binaries/win64';
+/** Logs (ARK's, AsaApi's and its plugins'): no use to a moved server, and they grow to gigabytes. */
+const SKIPPED_FOLDER = /^(logs|crashreports)$/i;
+const SKIPPED_FILE = /\.(log|pid|lock)$/i;
 
 /** The files a move sends, relative to the server directory, in checksum order. */
 export function checkpointManifest(serverId: string): string[] {
   const dir = getInstanceDir(serverId);
   const rels: string[] = [];
-  for (const file of CARRIED_FILES) if (fs.existsSync(path.join(dir, file))) rels.push(file);
-  collect(getInstanceSaveDir(dir), dir, rels);
+  collectOwn(dir, '', rels, sharedWin64FileNames());
   return rels.sort(byCodePoint);
+}
+
+/**
+ * Lists the server's own files under `rel` of the server directory `root`. Links are left out:
+ * they lead into the shared install, or are the way ARK writes into the server's SavedArks.
+ */
+function collectOwn(root: string, rel: string, rels: string[], shared: Set<string>): void {
+  const dir = path.join(root, rel);
+  const inWin64 = rel.toLowerCase() === WIN64;
+  for (const name of fs.readdirSync(dir)) {
+    const childRel = rel ? `${rel}/${name}` : name;
+    if (childRel === SAVE_DIR) {
+      collect(path.join(root, childRel), root, rels);
+      continue;
+    }
+    const stat = fs.lstatSync(path.join(root, childRel));
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) {
+      if (!SKIPPED_FOLDER.test(name)) collectOwn(root, childRel, rels, shared);
+    } else if (stat.isFile() && !SKIPPED_FILE.test(name) && !(inWin64 && shared.has(name.toLowerCase()))) {
+      rels.push(childRel);
+    }
+  }
 }
 
 /** Streams the listed files under `root` through one hash. */

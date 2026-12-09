@@ -187,8 +187,7 @@ export class ServerManagementService {
     try {
       // Before the stop, which can take minutes. (Crash detection and scheduled restarts are stopped
       // by ServerInstanceService.deleteInstance.)
-      await backupService.stopBackupScheduler(instanceId);
-      schedulerService.stopScheduler(instanceId);
+      await this.stopSchedules(instanceId);
 
       const state = serverProcessService.getNormalizedInstanceState(instanceId);
       if (state === 'running' || state === 'starting') {
@@ -211,8 +210,17 @@ export class ServerManagementService {
     return { success: deleted, id: instanceId };
   }
 
-  // For a delete that failed with the instance still there: it keeps the schedules stopped above.
-  private rearmSchedules(instanceId: string): void {
+  /** Stops the instance's backup and announcement schedules on this machine. */
+  async stopSchedules(instanceId: string): Promise<void> {
+    await backupService.stopBackupScheduler(instanceId);
+    schedulerService.stopScheduler(instanceId);
+  }
+
+  /**
+   * Starts the instance's backup and announcement schedules from what it has saved, when it is
+   * here: after a delete that failed, or once it has moved here.
+   */
+  rearmSchedules(instanceId: string): void {
     try {
       if (!instanceUtils.getInstance(instanceId)) return;
     } catch {

@@ -1,7 +1,9 @@
-import type { Stats } from 'fs';
+import * as fs from 'fs';
+import type { Dirent, Stats } from 'fs';
 import * as path from 'path';
 import * as fsExtra from 'fs-extra';
 import { getInstanceSaveDir } from '../instance.utils';
+import { getArkServerDir } from './ark-server-paths.utils';
 
 /**
  * Win64 subfolders generated at runtime (by the shared install or the instance) or holding
@@ -41,6 +43,26 @@ export const INSTANCE_OWNED_WIN64_FILES = [
 
 export function isInstanceOwnedWin64File(fileName: string): boolean {
   return INSTANCE_OWNED_WIN64_FILES.includes(fileName.toLowerCase());
+}
+
+/**
+ * The loose files every start copies into an instance's Win64 folder from the shared install
+ * (the game's executable and DLLs), lowercased. An instance's copy of one need not go with it in
+ * a backup or a move; its other files there, AsaApiLoader.exe among them, are its own.
+ */
+export function sharedWin64FileNames(): Set<string> {
+  const win64 = path.join(getArkServerDir(), 'ShooterGame', 'Binaries', 'Win64');
+  const names = new Set<string>();
+  let entries: Dirent[];
+  try {
+    entries = fs.readdirSync(win64, { withFileTypes: true });
+  } catch {
+    return names;
+  }
+  for (const entry of entries) {
+    if (entry.isFile() && !isInstanceOwnedWin64File(entry.name)) names.add(entry.name.toLowerCase());
+  }
+  return names;
 }
 
 /**

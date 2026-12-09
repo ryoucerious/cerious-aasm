@@ -45,7 +45,7 @@ const CONFIG_CATEGORY_GROUPS: { label: string; categories: ConfigCategory[] }[] 
 ];
 
 const CATEGORY_KEYS: Record<string, string[]> = {
-  general: ['sessionName', 'mapName', 'maxPlayers', 'serverPassword', 'serverAdminPassword', 'crossplay', 'launchParameters'],
+  general: ['sessionName', 'mapName', 'maxPlayers', 'serverPassword', 'serverAdminPassword', 'crossplay', 'launchParameters', 'motdMessage', 'motdDuration'],
   rates: [
     'xpMultiplier', 'tamingSpeedMultiplier', 'harvestAmountMultiplier',
     'dinoCharacterFoodDrainMultiplier', 'dinoCharacterStaminaDrainMultiplier', 'dinoCharacterHealthRecoveryMultiplier',

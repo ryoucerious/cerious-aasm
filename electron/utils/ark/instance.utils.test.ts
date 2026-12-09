@@ -104,9 +104,12 @@ describe('instance.utils', () => {
 
       mockedFs.existsSync.mockImplementation(p => p === mockConfigPath1 || p === mockConfigPath2);
       mockedFs.readdirSync.mockReturnValue(mockDirs as any);
-      mockedFs.readFileSync
-        .mockReturnValueOnce(JSON.stringify(mockInstanceConfig))
-        .mockReturnValueOnce(JSON.stringify(mockInstanceConfig2));
+      // By path, because each instance read also looks for its GameUserSettings.ini.
+      mockedFs.readFileSync.mockImplementation(((p: string) => {
+        if (p === mockConfigPath1) return JSON.stringify(mockInstanceConfig);
+        if (p === mockConfigPath2) return JSON.stringify(mockInstanceConfig2);
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }) as any);
 
       const result = await getAllInstances();
 
@@ -156,6 +159,14 @@ describe('instance.utils', () => {
       expect(await getAllInstances()).toEqual([mockInstanceConfig]);
     });
 
+    it('reads a password stored as a number as text', async () => {
+      mockedFs.existsSync.mockReturnValue(true);
+      mockedFs.readdirSync.mockReturnValue(['test-instance-1'] as any);
+      mockedFs.readFileSync.mockReturnValue(JSON.stringify({ name: 'One', serverAdminPassword: 12345 }));
+
+      expect(await getAllInstances()).toEqual([{ id: 'test-instance-1', name: 'One', serverAdminPassword: '12345' }]);
+    });
+
     it('should handle empty directory', async () => {
       mockedFs.existsSync.mockReturnValue(false);
       mockedFs.readdirSync.mockReturnValue([] as any);
@@ -189,6 +200,48 @@ describe('instance.utils', () => {
       mockedFs.readFileSync.mockReturnValue(`\uFEFF${JSON.stringify(mockInstanceConfig)}`);
 
       expect(getInstance('test-instance-1')).toEqual(mockInstanceConfig);
+    });
+
+    // Earlier versions stored an all-digit password read from an INI file as a number, and the
+    // settings page refuses to save a server whose password is not text.
+    it('reads text settings stored as numbers as text, and leaves other numbers alone', () => {
+      mockedFs.existsSync.mockReturnValue(true);
+      mockedFs.readFileSync.mockReturnValue(JSON.stringify({
+        name: 'One', serverAdminPassword: 12345, serverPassword: 42, rconPassword: 7, sessionName: 2024, xpMultiplier: 2.5, gamePort: 7777
+      }));
+
+      expect(getInstance('test-instance-1')).toEqual({
+        id: 'test-instance-1', name: 'One', serverAdminPassword: '12345', serverPassword: '42', rconPassword: '7', sessionName: '2024',
+        xpMultiplier: 2.5, gamePort: 7777
+      });
+    });
+
+    describe('an MOTD from before the MOTD fields', () => {
+      const gus = `${mockInstancesBaseDir}/test-instance-1/Config/WindowsServer/GameUserSettings.ini`;
+      const files = (config: object, ini?: string) => mockedFs.readFileSync.mockImplementation(((p: string) => {
+        if (String(p).endsWith('config.json')) return JSON.stringify(config);
+        if (String(p) === gus && ini !== undefined) return ini;
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }) as any);
+
+      beforeEach(() => mockedFs.existsSync.mockReturnValue(true));
+
+      // The old merge left the panel's edit first and ARK's stale line after it.
+      it('is read from the panel\'s GameUserSettings.ini when the config has none', () => {
+        files({ name: 'One' }, '[MessageOfTheDay]\nMessage=New\nDuration=30\nMessage=Old\n');
+        expect(getInstance('test-instance-1')).toEqual({ id: 'test-instance-1', name: 'One', motdMessage: 'New', motdDuration: 30 });
+      });
+
+      it('gives way to the config\'s MOTD, even an empty one', () => {
+        files({ name: 'One', motdMessage: '' }, '[MessageOfTheDay]\nMessage=Old\n');
+        expect(getInstance('test-instance-1')).toEqual({ id: 'test-instance-1', name: 'One', motdMessage: '' });
+        expect(mockedFs.readFileSync).not.toHaveBeenCalledWith(gus, 'utf8');
+      });
+
+      it('is left out when the INI file is missing', () => {
+        files({ name: 'One' });
+        expect(getInstance('test-instance-1')).toEqual({ id: 'test-instance-1', name: 'One' });
+      });
     });
 
     it('should return null when instance does not exist', () => {

@@ -19,6 +19,8 @@
   { "tab": "general", "label": "Admin Password", "key": "serverAdminPassword", "type": "text", "default": "", "description": "Required to use admin commands in-game. Keep this private." },
   { "tab": "general", "label": "Crossplay Platforms", "key": "crossplay", "type": "multi-toggle", "options": ["Steam (PC)", "Xbox (XSX)", "PlayStation (PS5)", "Windows Store (WINGDK)" ], "default": ["Steam (PC)"], "description": "Select all platforms that should be able to join this server. Only players on the selected platforms will be able to connect." },
   { "tab": "general", "label": "Launch Arguments", "key": "launchParameters", "type": "text", "default": "", "description": "Extra command-line arguments passed to the server on startup. Use for mod parameters like -MapModID=, -TotalConversionMod=, or other custom flags. Separate multiple arguments with spaces." },
+  { "tab": "general", "label": "Message of the Day", "key": "motdMessage", "type": "textarea", "description": "Shown to players when they join. Leave empty for no message." },
+  { "tab": "general", "label": "Message Duration (seconds)", "key": "motdDuration", "type": "number", "min": 1, "description": "How long the message of the day stays on screen." },
 
   { "tab": "rates", "label": "XP Multiplier", "key": "xpMultiplier", "type": "number", "step": 0.01, "default": 1.0, "description": "Multiplier for experience gain. Higher values = faster leveling, lower values = slower leveling." },
   { "tab": "rates", "label": "Override Official Difficulty", "key": "overrideOfficialDifficulty", "type": "number", "step": 0.01, "default": 5.0, "description": "Overrides the official difficulty value for the server." },

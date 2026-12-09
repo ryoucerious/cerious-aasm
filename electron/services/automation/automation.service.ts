@@ -122,6 +122,16 @@ export class AutomationService {
     this.arm(serverId, automation);
   }
 
+  /**
+   * For a server that arrived after startup (moved here from another machine): its record comes
+   * from the config.json it brought, armed. One made before its files were here, with the
+   * defaults, is replaced.
+   */
+  adoptInstance(serverId: string): void {
+    this.forgetInstance(serverId);
+    this.restoreInstance(serverId);
+  }
+
   async handleAutoStartOnAppLaunch(): Promise<void> {
     const startDelayMs = (loadGlobalConfig().serverStartDelaySeconds ?? DEFAULT_START_DELAY_SECONDS) * 1000;
 

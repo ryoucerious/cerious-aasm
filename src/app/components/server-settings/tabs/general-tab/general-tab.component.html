@@ -34,6 +34,7 @@
           </label>
           <input *ngIf="field.type === 'number'" class="form-control input" type="number" [step]="field.step || 1" [min]="field.min || null" [max]="field.max || null" [(ngModel)]="serverInstance[field.key]" (blur)="onSaveSettings(); onValidateField(field.key, serverInstance[field.key])" [disabled]="isLocked" />
           <input *ngIf="field.type === 'text'" class="form-control input" type="text" [(ngModel)]="serverInstance[field.key]" (blur)="onSaveSettings(); onValidateField(field.key, serverInstance[field.key])" [disabled]="isLocked" />
+          <textarea *ngIf="field.type === 'textarea'" class="form-control input" rows="4" [(ngModel)]="serverInstance[field.key]" (blur)="onSaveSettings(); onValidateField(field.key, serverInstance[field.key])" [disabled]="isLocked"></textarea>
           <div *ngIf="field.type === 'combo'">
             <div class="custom-dropdown" [class.disabled]="isLocked" style="position: relative;">
               <input type="text" class="form-control input" [ngModel]="comboText(field)" (input)="onComboInput(field, $event)" (blur)="onComboBlur(field)" (focus)="onDropdownToggle()" [disabled]="isLocked" [placeholder]="field.key === 'mapName' ? 'Enter map name or select from list...' : 'Enter value or select from list...'" style="width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text-primary); padding: 0.5rem 2.5rem 0.5rem 1rem; font-size: 0.97em;" />

@@ -4,6 +4,8 @@ import * as path from 'path';
 import { BackupMetadata } from '../../types/backup.types';
 import { BackupFilenameUtils, BackupPathUtils } from '../../utils/backup.utils';
 import { copyDirectory, moveFile, removeDirectory } from '../../utils/fs.utils';
+import { sharedWin64FileNames } from '../../utils/ark/ark-server/ark-server-isolation.utils';
+import { ASA_API_LOADER_EXE } from '../../utils/ark/ark-server/ark-server-paths.utils';
 
 // Names the backup list never shows: an archive being written, and a restore's extraction.
 const ARCHIVE_TEMP_SUFFIX = '.zip.tmp';
@@ -90,8 +92,10 @@ export class BackupOperationsService {
     }
 
     // The exe and DLLs directly in Win64 (~200 MB) are copied from the shared install on every
-    // start. Its subfolders, ArkApi with the user's plugins among them, are kept.
+    // start. The instance's own files there (AsaApiLoader.exe) and its subfolders (ArkApi, with
+    // the user's plugins) are kept.
     const isWin64Dir = /[/\\]ShooterGame[/\\]Binaries[/\\]Win64$/i.test(sourcePath);
+    const sharedBinaries = isWin64Dir ? sharedWin64FileNames() : null;
     const worldCopies = options.allWorldSaves ? new Map<string, string[]>() : this.datedWorldsByMap(items);
     const worldsAdded = new Set<string>();
 
@@ -126,7 +130,7 @@ export class BackupOperationsService {
           continue;
         }
         await this.addToZip(zip, itemPath, itemRelativePath, options);
-      } else if (stats.isFile() && !isWin64Dir) {
+      } else if (stats.isFile() && !sharedBinaries?.has(item.toLowerCase())) {
         const contents = await this.readSnapshotFile(itemPath);
         if (contents) zip.addFile(itemRelativePath, contents);
       }
@@ -341,6 +345,11 @@ export class BackupOperationsService {
       }
     }
 
+    // Backups made before they kept the AsaApi loader hold ArkApi without it.
+    const win64 = path.join(serverPath, 'ShooterGame', 'Binaries', 'Win64');
+    const loaderPath = path.join(win64, ASA_API_LOADER_EXE);
+    const preservedLoader = fs.existsSync(loaderPath) ? await fs.promises.readFile(loaderPath) : null;
+
     const tempDir = await fs.promises.mkdtemp(path.join(backupDir, RESTORE_TEMP_PREFIX));
     try {
       // Extracted in full before anything is cleared, so a bad archive cannot leave the server
@@ -348,6 +357,9 @@ export class BackupOperationsService {
       new AdmZip(backupFilePath).extractAllTo(tempDir, true);
       await this.clearServerDirectory(serverPath);
       await copyDirectory(tempDir, serverPath);
+      if (preservedLoader && !fs.existsSync(loaderPath) && fs.existsSync(path.join(win64, 'ArkApi'))) {
+        await fs.promises.writeFile(loaderPath, preservedLoader);
+      }
     } finally {
       // Before the temp cleanup, so a cleanup failure cannot skip it.
       try {

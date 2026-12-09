@@ -2124,6 +2124,8 @@ export class MeshService {
         if (!moved) throw new Error('That server was moved or deleted while it was being packed.');
       },
       release: async id => {
+        // It runs on the destination now; here its schedules would only fire at files set aside.
+        await serverInstanceService.releaseMovedInstance(id);
         archiveInstance(id);
         this.quietly(serverInstanceService.broadcastInstances(), 'send the server list to the pages');
       },
@@ -3181,6 +3183,8 @@ export class MeshService {
             if (ports) {
               console.log(`[mesh] ${server.name} moved here onto ports a server here uses, or outside this machine's server ports; it now uses game ${ports.gamePort}, query ${ports.queryPort}, RCON ${ports.rconPort}.`);
             }
+            // Its restart schedule, crash detection, announcements and backups, from the settings it brought.
+            serverInstanceService.adoptMovedInstance(server.serverId);
             this.quietly(serverInstanceService.broadcastInstances(), 'send the server list to the pages');
           }
         } catch (error) {

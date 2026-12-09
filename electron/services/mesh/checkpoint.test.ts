@@ -96,6 +96,107 @@ describe('checkpoint', () => {
 
       expect(await checksumTree(path.join(servers, 'isle'), checkpointManifest('isle'))).toBe(expectedChecksum(files));
     });
+
+    describe('the rest of what is the server\'s own', () => {
+      const WIN64 = 'ShooterGame/Binaries/Win64';
+
+      function writeShared(contents: Array<[string, string]>): void {
+        for (const [rel, text] of contents) {
+          fs.mkdirSync(path.dirname(path.join(root, 'AASMServer', rel)), { recursive: true });
+          fs.writeFileSync(path.join(root, 'AASMServer', rel), text);
+        }
+      }
+
+      function link(target: string, rel: string): void {
+        fs.mkdirSync(path.dirname(path.join(servers, 'isle', rel)), { recursive: true });
+        fs.symlinkSync(target, path.join(servers, 'isle', rel), 'junction');
+      }
+
+      // AsaApi stayed on the machine the server left, so it started on the new one without the API
+      // or any of its plugins.
+      it('carries AsaApi, with its plugins and their configs', () => {
+        writeServer('isle', [...files,
+          [`${WIN64}/AsaApiLoader.exe`, 'loader'],
+          [`${WIN64}/ArkApi/Plugins/ArkShop/ArkShop.dll`, 'plugin'],
+          [`${WIN64}/ArkApi/Plugins/ArkShop/config.json`, '{"shop":true}']
+        ]);
+
+        expect(checkpointManifest('isle')).toEqual([
+          SAVE, `${WIN64}/ArkApi/Plugins/ArkShop/ArkShop.dll`, `${WIN64}/ArkApi/Plugins/ArkShop/config.json`,
+          `${WIN64}/AsaApiLoader.exe`, 'config.json'
+        ].sort());
+      });
+
+      // Mod config files stayed behind as well. ARK and its mods write under the tree the server
+      // runs from, which is the server's own folder.
+      it('carries the INI files ARK reads and what mods keep under the server\'s folder', () => {
+        writeServer('isle', [...files,
+          ['ShooterGame/Saved/Config/WindowsServer/GameUserSettings.ini', '[ServerSettings]\n'],
+          ['ShooterGame/Saved/Config/WindowsServer/Engine.ini', '[Core.System]\n'],
+          ['ShooterGame/Saved/Config/WindowsServer/SomeMod.ini', '[SomeMod]\nSetting=1\n'],
+          [`${WIN64}/ShooterGame/SomeModData/settings.json`, '{"kept":true}']
+        ]);
+
+        expect(checkpointManifest('isle')).toEqual([
+          SAVE, 'ShooterGame/Saved/Config/WindowsServer/Engine.ini', 'ShooterGame/Saved/Config/WindowsServer/GameUserSettings.ini',
+          'ShooterGame/Saved/Config/WindowsServer/SomeMod.ini', `${WIN64}/ShooterGame/SomeModData/settings.json`, 'config.json'
+        ].sort());
+      });
+
+      // Its scheduled backups stopped after the move: their settings sit in a file of their own.
+      it('carries its backup settings', () => {
+        writeServer('isle', [...files, ['backup-settings.json', '{"enabled":true}']]);
+
+        expect(checkpointManifest('isle')).toEqual([SAVE, 'backup-settings.json', 'config.json'].sort());
+      });
+
+      // Content alone is about 70 GB. The destination links its own install, and every start copies
+      // the game's executable and DLLs from it into the server's Win64 folder.
+      it('leaves out the links into the shared install, the game binaries copied from it, and logs', () => {
+        writeShared([
+          ['ShooterGame/Content/Paks/game.pak', 'content'],
+          ['Engine/Binaries/engine.bin', 'engine'],
+          [`${WIN64}/ArkAscendedServer.exe`, 'exe'],
+          [`${WIN64}/steam_api64.dll`, 'dll'],
+          [`${WIN64}/RedpointEOS/EOSSDK.dll`, 'eos']
+        ]);
+        writeServer('isle', [...files,
+          [`${WIN64}/ArkAscendedServer.exe`, 'exe'],
+          [`${WIN64}/steam_api64.dll`, 'dll'],
+          [`${WIN64}/ArkApi/Logs/ArkApi.log`, 'log'],
+          [`${WIN64}/ArkApi/Plugins/ArkShop/config.json`, '{}'],
+          ['ShooterGame/Saved/Logs/ShooterGame.log', 'log'],
+          ['ShooterGame/Saved/Config/WindowsServer/Game.ini', '[x]\n']
+        ]);
+        link(path.join(root, 'AASMServer', 'ShooterGame', 'Content'), 'ShooterGame/Content');
+        link(path.join(root, 'AASMServer', 'Engine'), 'Engine');
+        link(path.join(root, 'AASMServer', 'ShooterGame', 'Binaries', 'Win64', 'RedpointEOS'), `${WIN64}/RedpointEOS`);
+        // ARK writes its worlds through this link into the server's SavedArks: listed once, there.
+        link(path.join(servers, 'isle', 'SavedArks'), 'ShooterGame/Saved/SavedArks');
+
+        expect(checkpointManifest('isle')).toEqual([
+          SAVE, `${WIN64}/ArkApi/Plugins/ArkShop/config.json`, 'ShooterGame/Saved/Config/WindowsServer/Game.ini', 'config.json'
+        ].sort());
+      });
+
+      // Its whitelists are written into Win64 for the server itself, never copied from the install.
+      it('keeps the server\'s own whitelists in Win64, even when the shared install has files of that name', () => {
+        writeShared([[`${WIN64}/PlayersJoinNoCheckList.txt`, 'shared']]);
+        writeServer('isle', [...files, [`${WIN64}/PlayersJoinNoCheckList.txt`, 'own']]);
+
+        expect(checkpointManifest('isle')).toEqual([SAVE, `${WIN64}/PlayersJoinNoCheckList.txt`, 'config.json'].sort());
+      });
+
+      it('still carries saves kept on another drive behind a link', () => {
+        const elsewhere = path.join(root, 'OtherDrive', 'SavedArks');
+        fs.mkdirSync(path.join(elsewhere, 'TheIsland_WP'), { recursive: true });
+        fs.writeFileSync(path.join(elsewhere, 'TheIsland_WP', 'TheIsland_WP.ark'), 'world');
+        writeServer('isle', [['config.json', '{"id":"isle"}']]);
+        link(elsewhere, 'SavedArks');
+
+        expect(checkpointManifest('isle')).toEqual([SAVE, 'config.json']);
+      });
+    });
   });
 
   describe('the destination', () => {

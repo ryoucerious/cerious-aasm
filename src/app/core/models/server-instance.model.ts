@@ -14,6 +14,8 @@ export interface ServerInstance {
   mapName?: string;
   gamePort?: number;
   rconPort?: number;
+  motdMessage?: string;
+  motdDuration?: number | null;
   queryPort?: number;
   /** Local address the server binds its sockets to (?MultiHome=). Empty means 0.0.0.0 (all interfaces). */
   multiHome?: string;

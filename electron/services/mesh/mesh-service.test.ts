@@ -68,7 +68,11 @@ jest.mock('../runtime/local-runtime', () => ({
   }
 }));
 jest.mock('../server-instance/server-instance.service', () => ({
-  serverInstanceService: { broadcastInstances: jest.fn(async () => undefined) },
+  serverInstanceService: {
+    broadcastInstances: jest.fn(async () => undefined),
+    adoptMovedInstance: jest.fn(),
+    releaseMovedInstance: jest.fn(async () => undefined)
+  },
   setInventoryMerge: jest.fn()
 }));
 jest.mock('../messaging.service', () => ({ messagingService: { sendToAll: jest.fn(), invalidateWebSessions: jest.fn(), noteForwardedAction: jest.fn() } }));
@@ -1747,6 +1751,38 @@ describe('MeshService', () => {
       expect(await repo.getServer('isle')).toMatchObject({ nodeId: REMOTE, desiredState: 'stopped' });
       expect(fs.existsSync(path.join(servers, 'isle'))).toBe(false);
       expect(localRuntime.start).not.toHaveBeenCalled();
+    });
+
+    // Its restart schedule, announcements and backups went on firing here, against files set aside.
+    it('stops what runs on a timer here for the server once it has moved, before setting its files aside', async () => {
+      await repo.upsertNode(nodeRow(REMOTE, '2', 'https://10.0.0.2:4747'));
+      await place('isle', LOCAL, 'stopped');
+      writeInstance('isle');
+      await service.resumeIfJoined();
+      await jest.advanceTimersByTimeAsync(5_000);
+      destination();
+      let filesThere: boolean | undefined;
+      jest.mocked(serverInstanceService.releaseMovedInstance).mockImplementationOnce(async () => {
+        filesThere = fs.existsSync(path.join(servers, 'isle'));
+      });
+
+      expect(await service.move('isle', REMOTE, 'ada')).toMatchObject({ success: true });
+
+      expect(serverInstanceService.releaseMovedInstance).toHaveBeenCalledWith('isle');
+      expect(filesThere).toBe(true);
+    });
+
+    it('keeps what runs on a timer for a server whose move failed', async () => {
+      await repo.upsertNode(nodeRow(REMOTE, '2', 'https://10.0.0.2:4747'));
+      await place('isle', LOCAL, 'stopped');
+      writeInstance('isle');
+      await service.resumeIfJoined();
+      await jest.advanceTimersByTimeAsync(5_000);
+      destination('not-what-was-sent');
+
+      expect(await service.move('isle', REMOTE, 'ada')).toMatchObject({ success: false });
+
+      expect(serverInstanceService.releaseMovedInstance).not.toHaveBeenCalled();
     });
 
     it('refuses to move a server that is not off, and leaves it running', async () => {
@@ -3640,6 +3676,30 @@ describe('MeshService', () => {
 
       expect(fs.existsSync(path.join(root, 'AASMServer', 'ShooterGame', 'Saved', 'Servers', 'arrived', 'config.json'))).toBe(true);
       expect(localRuntime.takeFreePortsIfNeeded).toHaveBeenCalledWith('arrived');
+    });
+
+    // This machine armed its servers' schedules when it started, before this one was here: the
+    // restart schedule showed on and never ran until it was turned off and on again.
+    it('starts what runs on a timer for it once its files are in, from the settings they hold', async () => {
+      const staged = path.join(root, 'AASMServer', 'ShooterGame', 'Saved', 'MeshIncoming', 'arrived');
+      fs.mkdirSync(staged, { recursive: true });
+      fs.writeFileSync(path.join(staged, 'config.json'), JSON.stringify({ id: 'arrived', name: 'Arrived', scheduledRestartEnabled: true }));
+      let filesThere: boolean | undefined;
+      jest.mocked(serverInstanceService.adoptMovedInstance).mockImplementationOnce(() => {
+        filesThere = fs.existsSync(path.join(root, 'AASMServer', 'ShooterGame', 'Saved', 'Servers', 'arrived', 'config.json'));
+      });
+      await repo.upsertNode(nodeRow(LOCAL, '1'));
+      await repo.upsertServer({
+        serverId: 'arrived', name: 'Arrived', nodeId: LOCAL, mapName: '', desiredState: 'stopped', configRevision: 1,
+        configJson: '{}', clusterId: null, operatorUserId: null, managerUserId: null
+      });
+
+      await service.resumeIfJoined();
+      await jest.advanceTimersByTimeAsync(5_000);
+      await jest.advanceTimersByTimeAsync(5_000);
+
+      expect(jest.mocked(serverInstanceService.adoptMovedInstance).mock.calls).toEqual([['arrived']]);
+      expect(filesThere).toBe(true);
     });
   });
 

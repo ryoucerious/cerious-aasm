@@ -8,6 +8,7 @@ import { writeJsonAtomic } from '../fs.utils';
 import { findPortConflict, nextFreePortsIn, portsOutsideRanges, type PortCarrier, type PortSet, type ServerPortRanges } from './port-sets';
 import { getServerPortRanges } from '../server-ports.utils';
 import { notifyInstancesChanged } from './instance-changes';
+import { readMotdFromIni, type MotdSettings } from './motd.utils';
 import type { InstanceConfig } from '../../types/server-instance.types';
 
 // Live values that server-management.getAllInstances merges into each instance. The UI sends
@@ -43,15 +44,41 @@ function getInstanceConfigPath(id: string): string {
   return path.join(getInstanceDir(id), 'config.json');
 }
 
+// Text settings that earlier versions, reading them from an INI file, stored as numbers when they
+// were all digits. The settings page refuses to save a server whose password is not text.
+const TEXT_FIELDS = ['name', 'sessionName', 'serverPassword', 'serverAdminPassword', 'rconPassword', 'altSaveDirectoryName'];
+
 // Notepad and PowerShell 5 save UTF-8 with a byte order mark, which JSON.parse rejects. The
 // parser's message can quote the file, passwords included, so it is replaced. Untyped, as the
 // parse always was: callers read fields InstanceConfig does not declare.
 function readInstanceConfig(id: string): any {
   const raw = fs.readFileSync(getInstanceConfigPath(id), 'utf8').replace(/^\uFEFF/, '');
+  let config: any;
   try {
-    return JSON.parse(raw);
+    config = JSON.parse(raw);
   } catch {
     throw new Error(`The config.json of server ${id} is not valid JSON.`);
+  }
+  if (config && typeof config === 'object') {
+    for (const field of TEXT_FIELDS) {
+      if (typeof config[field] === 'number') config[field] = String(config[field]);
+    }
+    // A server made before the MOTD fields keeps its MOTD only in the panel's copy of
+    // GameUserSettings.ini. Showing it here lets the next start write it as a managed setting.
+    if (config.motdMessage === undefined && config.motdDuration === undefined) {
+      Object.assign(config, readExistingMotd(id));
+    }
+  }
+  return config;
+}
+
+/** The MOTD in the panel's GameUserSettings.ini; nothing when the file is missing or unreadable. */
+function readExistingMotd(id: string): MotdSettings {
+  try {
+    const iniPath = path.join(getInstanceDir(id), 'Config', 'WindowsServer', 'GameUserSettings.ini');
+    return readMotdFromIni(fs.readFileSync(iniPath, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return {};
   }
 }
 

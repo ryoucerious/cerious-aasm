@@ -359,6 +359,25 @@ describe('ServerManagementService', () => {
     });
   });
 
+  // For a server moving between machines: its schedules run only where it is.
+  describe('schedules', () => {
+    it('stops the backup and announcement schedules of an instance', async () => {
+      await serverManagementService.stopSchedules('a1');
+
+      expect(backupService.stopBackupScheduler).toHaveBeenCalledWith('a1');
+      expect(schedulerService.stopScheduler).toHaveBeenCalledWith('a1');
+    });
+
+    it('starts them from what an instance here has saved', () => {
+      mockInstanceUtils.getInstance.mockReturnValue({ id: 'a1' });
+
+      serverManagementService.rearmSchedules('a1');
+
+      expect(backupService.startBackupScheduler).toHaveBeenCalledWith('a1');
+      expect(schedulerService.initSchedule).toHaveBeenCalledWith('a1');
+    });
+  });
+
   describe('importFromBackup', () => {
     it('imports the backup as a new server', async () => {
       jest.mocked(backupService.importBackupAsNewServer).mockResolvedValue({ id: 'b2', name: 'Imported' } as never);

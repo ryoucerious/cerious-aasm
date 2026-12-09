@@ -111,6 +111,22 @@ export class ServerInstanceService {
     return result;
   }
 
+  /**
+   * A server moved here from another machine. What runs on a timer for it (scheduled restarts,
+   * crash detection, announcements, backups) starts here, from the settings its files brought:
+   * this machine armed its servers' schedules when it started, before this one was here.
+   */
+  adoptMovedInstance(instanceId: string): void {
+    automationService.adoptInstance(instanceId);
+    serverManagementService.rearmSchedules(instanceId);
+  }
+
+  /** A server moved to another machine: nothing here runs on a timer for it any more. */
+  async releaseMovedInstance(instanceId: string): Promise<void> {
+    automationService.forgetInstance(instanceId);
+    await serverManagementService.stopSchedules(instanceId);
+  }
+
   /** Sends the full instance list, with live state, to every client on 'server-instances'. */
   async broadcastInstances(): Promise<void> {
     const { instances } = await serverManagementService.getAllInstances();
