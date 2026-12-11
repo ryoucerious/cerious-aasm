@@ -16,6 +16,7 @@ both the file in this folder and an entry there.
 | Genesis: Part 1 | `genesis.png`        |
 | Lost Colony     | `lost-colony.png`    |
 | Astraeos        | `astraeos.png`       |
+| Dragontopia     | `dragontopia.png`    |
 
 The dashboard server cards and the server page header use these. A map without a file
 falls back to its gradient. The images ship inside the app bundle, so keep them reasonably

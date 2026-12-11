@@ -5,6 +5,7 @@ describe('map-visuals', () => {
     expect(mapDisplayName('TheIsland_WP')).toBe('The Island');
     expect(mapDisplayName('ScorchedEarth_WP')).toBe('Scorched Earth');
     expect(mapDisplayName('Genesis_WP')).toBe('Genesis: Part 1');
+    expect(mapDisplayName('Dragontopia_WP')).toBe('Dragontopia');
   });
 
   it('derives a readable name for custom maps', () => {
@@ -26,6 +27,7 @@ describe('map-visuals', () => {
     expect(mapImagePath('TheIsland_WP')).toBe('assets/background/the-island.png');
     expect(mapImagePath('Ragnarok_WP')).toBe('assets/background/ragnarok.png');
     expect(mapImagePath('Fjordur_WP')).toBeNull();
+    expect(mapImagePath('Dragontopia_WP')).toBe('assets/background/dragontopia.png');
     expect(mapImagePath('Custom_WP')).toBeNull();
     const island = getMapVisual('TheIsland_WP');
     expect(island.image).toBe('assets/background/the-island.png');

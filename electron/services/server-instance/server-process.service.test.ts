@@ -59,6 +59,7 @@ import * as fs from 'fs';
 import { ServerProcessService } from './server-process.service';
 import { getInstanceState, setInstanceState } from '../../utils/ark/ark-server/ark-server-state.utils';
 import { prepareArkServerCommand, resolveServerLaunch } from '../../utils/ark/ark-server/ark-server-paths.utils';
+import { buildArkServerArgs } from '../../utils/ark/ark-args.utils';
 import {
   detectAndRegisterLogFile,
   readLogTail,
@@ -159,7 +160,7 @@ describe('ServerProcessService', () => {
 
       expect(mockSpawn).toHaveBeenCalledWith(
         '/instances/inst1/ShooterGame/Binaries/Win64/ArkAscendedServer.exe',
-        ['TheIsland_WP?listen'],
+        ['TheIsland_WP?listen', '-OldConsole'],
         expect.objectContaining({ cwd: '/instances/inst1/ShooterGame/Binaries/Win64', windowsHide: true, detached: false })
       );
       expect(service.getServerProcess('inst1')).toBe(child);
@@ -220,6 +221,38 @@ describe('ServerProcessService', () => {
 
       child.stderr.emit('close');
       expect(fs.closeSync).toHaveBeenCalledWith(3);
+    });
+
+    // ARK 101.9 opens Unreal's newer log window (FConsoleWindow), which shows itself even though
+    // the server is started hidden. Unreal's older console, chosen with -OldConsole, stays hidden.
+    it('on Windows, asks ARK for the older console, which stays hidden', async () => {
+      await start();
+
+      expect(mockSpawn.mock.calls[0][1]).toEqual(['TheIsland_WP?listen', '-OldConsole']);
+    });
+
+    it('does not add -OldConsole twice when the launch arguments already have it', async () => {
+      jest.mocked(buildArkServerArgs).mockReturnValueOnce(['TheIsland_WP?listen', '-oldconsole']);
+      await start();
+
+      expect(mockSpawn.mock.calls[0][1]).toEqual(['TheIsland_WP?listen', '-oldconsole']);
+    });
+
+    // AsaApiLoader starts ARK without passing the hidden start on, so the switch would only trade
+    // one visible window for another there.
+    it('leaves the console as it is for servers started through AsaApiLoader', async () => {
+      useAsaApiLoader();
+      await start();
+
+      expect(mockSpawn.mock.calls[0][1]).toEqual(['TheIsland_WP?listen']);
+    });
+
+    it('does not add -OldConsole on Linux', async () => {
+      jest.mocked(getPlatform).mockReturnValue('linux');
+      await start();
+      jest.mocked(getPlatform).mockReturnValue('windows');
+
+      expect(mockSpawn.mock.calls[0][1]).toEqual(['TheIsland_WP?listen']);
     });
 
     it('on Windows, still drains stderr when stderr.log cannot be created', async () => {

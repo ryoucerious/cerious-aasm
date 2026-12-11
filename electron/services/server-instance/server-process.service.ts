@@ -143,6 +143,13 @@ export class ServerProcessService {
     // AsaApiLoader.exe when AsaApi is installed for the instance, with cwd its Win64 folder so the
     // AsaApi DLLs and plugins resolve.
     const launch = resolveServerLaunch(instanceId);
+    // From ARK 101.9 the server opens Unreal's newer log window (FConsoleWindow), which shows itself
+    // even though windowsHide starts the server hidden. Unreal's -OldConsole switch selects its older
+    // console, which keeps that hidden start. AsaApiLoader starts ARK without passing the hidden
+    // start on, so there the switch would only swap one visible window for another.
+    if (getPlatform() === 'windows' && !launch.usesAsaApiLoader && !args.some(arg => arg.toLowerCase() === '-oldconsole')) {
+      args.push('-OldConsole');
+    }
     const command = prepareArkServerCommand(launch.executable, args, instanceId);
     if (launch.usesAsaApiLoader) {
       console.log(`[server-process] Launching ${instanceId} via AsaApiLoader: ${launch.executable}`);

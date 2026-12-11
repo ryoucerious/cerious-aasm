@@ -42,6 +42,7 @@ const KNOWN_MAPS: Record<string, MapStyle> = {
   Genesis_WP:       { label: 'Genesis: Part 1',  colors: ['#0f2e5a', '#1f6fb2', '#7dd3fc'], file: 'genesis.png' },
   LostColony_WP:    { label: 'Lost Colony',      colors: ['#14213d', '#5f4b8b', '#e0aaff'], file: 'lost-colony.png' },
   Astraeos_WP:      { label: 'Astraeos',         colors: ['#0d2b45', '#2e6f95', '#f4d35e'], file: 'astraeos.png' },
+  Dragontopia_WP:   { label: 'Dragontopia',      colors: ['#24324f', '#7b6fb0', '#ffb88c'], file: 'dragontopia.png' },
   LostIsland_WP:    { label: 'Lost Island',      colors: ['#1b3a2f', '#2f855a', '#c2e59c'] },
   Fjordur_WP:       { label: 'Fjordur',          colors: ['#1e2a4a', '#4a6fa5', '#dbe9f6'] },
   CrystalIsles_WP:  { label: 'Crystal Isles',    colors: ['#3b1f5e', '#8e44ad', '#f5b7ff'] }

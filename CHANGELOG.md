@@ -2,6 +2,22 @@
 
 All notable changes to Cerious AASM (ARK: Survival Ascended Server Manager) will be documented in this file.
 
+## [1.3.7] - 2026-12-11
+
+The Dragontopia map, and no ARK log window when a server starts on ARK 101.9.
+
+> **Upgrading.**
+>
+> - Update every machine in a mesh to the same version.
+
+### New Features & Improvements
+
+- **Dragontopia Map**: The server map dropdown has Dragontopia, the skyworld map from Wildcard's paid Dragontopia expansion, as `Dragontopia_WP` (the server map name the ARK community wiki gives), with its own artwork on server cards and the server page header. The first start of a new Dragontopia world takes several minutes while ARK fills it with creatures (two to three minutes in testing), and the server shows Starting until it is ready. A server stopped before then has no saved world yet, so its next start takes as long again. Once up, it used 13 to 18 GB of memory in testing, against about 10 GB for The Island.
+
+### Bug Fixes
+
+- **ARK's Log Window Opened When a Server Started**: Since ARK 101.9, starting a server on Windows opened ARK's log window, titled `ASA 101.9 | <server> | <map> | ... | Mem: ...`. Servers are started hidden, but ARK now uses Unreal Engine's newer log window, which shows itself anyway (`-NOCONSOLE` does not stop it). Servers now start with Unreal's `-OldConsole` switch, whose console keeps the hidden start. A `-OldConsole` already in Launch Arguments is not added twice. Servers with AsaApi are unchanged, because AsaApiLoader starts ARK without passing the hidden start on.
+
 ## [1.3.6] - 2026-12-08
 
 The message of the day on the General tab, moves between mesh machines that bring the whole server and its schedules, and backups that keep the AsaApi loader.
